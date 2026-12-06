@@ -83,6 +83,18 @@ export const GradeCorrectionSchema = z
 	})
 	.strict();
 
+// What is behind the speaker, apart from the speaker (speaker cutout over the whole video, gpu_matte.py): darker,
+// less colourful, cooler or warmer (temperature -1..1), softly blurred.
+export const GradeBackgroundSchema = z
+	.object({
+		on: z.boolean(),
+		darken: z.number().min(0).max(1),
+		desaturate: z.number().min(0).max(1),
+		temperature: z.number().min(-1).max(1),
+		blur: z.number().min(0).max(1),
+	})
+	.strict();
+
 // Grade: correction, then a preset look mixed by intensity (0..1), then a brightness (-0.5..0.5, black and white
 // kept). lookOn / vignetteOn: false switches that effect off and keeps its settings (absent = on).
 export const GradeSchema = z
@@ -93,11 +105,17 @@ export const GradeSchema = z
 		lookOn: z.boolean().optional(),
 		vignetteOn: z.boolean().optional(),
 		correction: GradeCorrectionSchema.optional(),
+		// Share of the look kept off skin tones (0..1): faces keep the corrected colour, not the look's tint.
+		skinProtect: z.number().min(0).max(1).optional(),
+		// Soft light that follows the face (0..1), from the face track of the import.
+		faceLight: z.number().min(0).max(1).optional(),
+		background: GradeBackgroundSchema.optional(),
 	})
 	.strict();
 
 export type Grade = z.infer<typeof GradeSchema>;
 export type GradeCorrection = z.infer<typeof GradeCorrectionSchema>;
+export type GradeBackground = z.infer<typeof GradeBackgroundSchema>;
 
 export const ThemeSchema = z
 	.object({

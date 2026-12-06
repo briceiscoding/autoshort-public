@@ -145,10 +145,22 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     # Same rule as behind_events in jobs/gpu_matte.py (not imported: it loads torch).
     behind = (any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
               or any(e.get("behind") for kind in ("concepts", "logos") for e in plan.get(kind, [])))
-    if behind:
-        steps.append(Step("Speaker cutout for what is behind the head (Robust Video Matting)",
-                          gpu_py(JOBS_DIR / "gpu_matte.py", str(video)), weight=4))
+    background = background_active(plan, theme_file(video))
+    if behind or background:
+        steps.append(Step("Speaker cutout (Robust Video Matting)" if background else
+                          "Speaker cutout for what is behind the head (Robust Video Matting)",
+                          gpu_py(JOBS_DIR / "gpu_matte.py", str(video), str(theme_file(video))), weight=8 if background else 4))
     return steps
+
+
+def background_active(plan: dict, theme: Path) -> bool:
+    """The colour grade treats the background (same rule as background_active in jobs/gpu_matte.py, and the video's
+    own grade merged into the theme's like resolveTheme)."""
+    grade = dict((read_json(theme) or {}).get("grade") or {})
+    own = (plan.get("themeOverrides") or {}).get("grade") or {}
+    grade.update({k: ({**(grade.get(k) or {}), **v} if isinstance(v, dict) else v) for k, v in own.items()})
+    b = grade.get("background") or {}
+    return bool(b.get("on")) and any(abs(b.get(k) or 0) > 0.001 for k in ("darken", "desaturate", "temperature", "blur"))
 
 
 def propose_steps(slug: str, params: dict) -> list[Step]:

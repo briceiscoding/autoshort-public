@@ -117,3 +117,58 @@ describe('behind the head', () => {
 		expect(behindRanges(edl)).toEqual([{start: 1, end: 4}, {start: 6, end: 7}]);
 	});
 });
+
+describe('face and background (phase 2)', () => {
+	it('protects skin tones, not greys, blues or saturated reds', async () => {
+		const {skinMask} = await import('../src/composition/grade');
+		expect(skinMask(0.85, 0.65, 0.55)).toBeGreaterThan(0.9); // light skin
+		expect(skinMask(0.45, 0.3, 0.22)).toBeGreaterThan(0.9); // dark skin
+		expect(skinMask(0.5, 0.5, 0.5)).toBe(0); // grey wall
+		expect(skinMask(0.2, 0.3, 0.6)).toBe(0); // blue
+		expect(skinMask(0.9, 0.1, 0.1)).toBeLessThan(0.05); // saturated red
+	});
+
+	it('a studio look keeps the correction and turns the background on', async () => {
+		const {SCENES, applyScene, backgroundActive} = await import('../src/composition/grade');
+		const correction = {...NEUTRAL_CORRECTION, exposure: 0.2};
+		const grade = applyScene({...DEFAULT_GRADE, correction}, SCENES.darktech);
+		expect(grade.correction).toEqual(correction);
+		expect(backgroundActive(grade)).toBe(true);
+		expect(backgroundActive({...grade, background: {...grade.background!, on: false}})).toBe(false);
+		expect(GradeSchemaParse(grade)).toBe(true);
+	});
+
+	it('smooths the face track and fades where the face is lost', async () => {
+		const {smoothFaceAt} = await import('../src/model/analysis');
+		const samples = [0, 0.5, 1, 1.5, 2].map((t) => ({t, box: [t === 1 ? 140 : 100, 100, 200, 200] as [number, number, number, number]}));
+		const crop = {x: 0, y: 0, height: 1920};
+		const at1 = smoothFaceAt({interval: 0.5, samples}, 1, crop, 1920)!;
+		expect(at1.box[0]).toBeGreaterThan(100);
+		expect(at1.box[0]).toBeLessThan(130); // a 40 px jump is smoothed
+		expect(at1.presence).toBe(1);
+		const lost = smoothFaceAt({interval: 0.5, samples: samples.map((s) => (s.t >= 1 ? {...s, box: null} : s))}, 1.2, crop, 1920)!;
+		expect(lost.presence).toBeLessThan(0.5);
+		expect(smoothFaceAt({interval: 0.5, samples}, 9, crop, 1920)).toBeNull();
+	});
+
+	it('treats the background only on segments a background cutout covers whole', async () => {
+		const {backgroundPieces} = await import('../src/composition/Main');
+		const edl = {
+			segments: [
+				{id: 's1', srcStart: 0, outStart: 0, outEnd: 2},
+				{id: 's2', srcStart: 5, outStart: 2, outEnd: 4},
+			],
+		} as unknown as Parameters<typeof backgroundPieces>[0];
+		const mattes = [
+			{file: 'a.webm', start: 0, end: 2.5, kind: 'background' as const},
+			{file: 'b.webm', start: 5, end: 6, kind: 'background' as const},
+			{file: 'c.webm', start: 4.5, end: 8},
+		];
+		expect(backgroundPieces(edl, mattes).map((p) => [p.segment.id, p.matte.file, p.offset])).toEqual([['s1', 'a.webm', 0]]);
+	});
+});
+
+const GradeSchemaParse = (grade: unknown): boolean => {
+	const theme = resolveTheme(defaultTheme, {grade});
+	return theme.grade !== undefined;
+};

@@ -1,12 +1,14 @@
 // Colour grade of the filmed video (the speaker, cutout included; pictures and texts keep their colours):
 // 1. correction (white balance, exposure, contrast, highlights, shadows, saturation), filled by Auto Enhance;
 // 2. a preset look (curves per channel, saturation, vignette) mixed by intensity;
-// 3. a brightness that keeps black and white.
+// 3. a brightness that keeps black and white;
+// then, with the speaker cutout over the whole video, the background apart from the speaker (BackgroundDefs), and a
+// soft light that follows the face (Main.tsx).
 // Drawn with an SVG filter, so the editor preview and the Remotion export (same Chrome engine) look the same.
 import React from 'react';
-import type {Grade, GradeCorrection} from '../model/theme';
+import type {Grade, GradeBackground, GradeCorrection} from '../model/theme';
 
-export type {Grade, GradeCorrection};
+export type {Grade, GradeBackground, GradeCorrection};
 
 // Curves: output level at input 0, 0.25, 0.5, 0.75 and 1, per channel (linear in between).
 type Curve = [number, number, number, number, number];
@@ -102,6 +104,46 @@ export const GRADE_PRESETS: Record<string, GradePreset> = {
 export const NEUTRAL_CORRECTION: GradeCorrection = {on: true, exposure: 0, contrast: 0, highlights: 0, shadows: 0, temperature: 0, tint: 0, saturation: 1};
 export const DEFAULT_GRADE: Grade = {preset: 'none', intensity: 1, brightness: 0};
 
+export const NEUTRAL_BACKGROUND: GradeBackground = {on: true, darken: 0, desaturate: 0, temperature: 0, blur: 0};
+
+// Studio looks: a look plus the face light, the skin protection and the background treatment. Applying one keeps the
+// correction of the video (Auto Enhance).
+export type Scene = {label: string; hint: string; grade: Omit<Grade, 'correction'>};
+export const SCENES: Record<string, Scene> = {
+	studio: {
+		label: 'Professional studio',
+		hint: 'Clean and neutral, face lit, background a little darker and softer: the corporate interview.',
+		grade: {preset: 'natural', intensity: 0.8, brightness: 0.03, skinProtect: 0.6, faceLight: 0.4, background: {on: true, darken: 0.35, desaturate: 0.25, temperature: -0.1, blur: 0.2}},
+	},
+	darktech: {
+		label: 'Dark tech',
+		hint: 'Cool, dark and blue background, the face stands out: tech and AI topics.',
+		grade: {preset: 'cool', intensity: 0.8, brightness: 0, skinProtect: 0.7, faceLight: 0.5, background: {on: true, darken: 0.6, desaturate: 0.45, temperature: -0.5, blur: 0.25}},
+	},
+	podcast: {
+		label: 'Warm podcast',
+		hint: 'Warm and cosy, background softly blurred and golden.',
+		grade: {preset: 'podcast', intensity: 0.8, brightness: 0.03, skinProtect: 0.5, faceLight: 0.35, background: {on: true, darken: 0.3, desaturate: 0.1, temperature: 0.3, blur: 0.3}},
+	},
+	cinema: {
+		label: 'Cinematic portrait',
+		hint: 'Film look, natural skin, deep and blurred background.',
+		grade: {preset: 'cinematic', intensity: 0.9, brightness: 0, skinProtect: 0.8, faceLight: 0.3, background: {on: true, darken: 0.45, desaturate: 0.2, temperature: -0.3, blur: 0.35}},
+	},
+	creator: {
+		label: 'Clean creator',
+		hint: 'Bright and natural, a touch of separation from the background.',
+		grade: {preset: 'natural', intensity: 0.7, brightness: 0.05, skinProtect: 0.4, faceLight: 0.25, background: {on: true, darken: 0.15, desaturate: 0.1, temperature: 0, blur: 0.15}},
+	},
+};
+
+export const applyScene = (grade: Grade, scene: Scene): Grade => ({
+	...scene.grade,
+	lookOn: true,
+	vignetteOn: true,
+	...(grade.correction ? {correction: grade.correction} : {}),
+});
+
 export const presetOf = (grade?: Grade | null): GradePreset => GRADE_PRESETS[grade?.preset ?? 'none'] ?? GRADE_PRESETS.none;
 
 const lookOn = (grade: Grade) => grade.lookOn !== false && presetOf(grade) !== GRADE_PRESETS.none && grade.intensity > 0;
@@ -113,6 +155,17 @@ const correctionOn = (c?: GradeCorrection): c is GradeCorrection =>
 // False when the grade changes nothing (no filter at all: the cheapest preview).
 export const gradeActive = (grade?: Grade | null): boolean =>
 	Boolean(grade) && (lookOn(grade!) || correctionOn(grade!.correction) || Math.abs(grade!.brightness) > 0.001);
+
+// The background treatment does something (it shows only where the speaker cutout covers the video).
+export const backgroundActive = (grade?: Grade | null): boolean => {
+	const b = grade?.background;
+	return Boolean(b?.on) && (b!.darken > 0.001 || b!.desaturate > 0.001 || Math.abs(b!.temperature) > 0.001 || b!.blur > 0.001);
+};
+
+export const faceLightOf = (grade?: Grade | null): number => Math.max(0, Math.min(1, grade?.faceLight ?? 0));
+
+// Blur of the background at 1 (canvas px, standard deviation).
+export const BACKGROUND_BLUR_PX = 18;
 
 /* ---------------- correction maths (pure, shared with Auto Enhance and the tests) ---------------- */
 
@@ -157,6 +210,18 @@ const saturationMatrix = (s: number): string => {
 	return [...rows.map((r) => [...r.map((v) => v.toFixed(4)), 0, 0].join(' ')), '0 0 0 1 0'].join(' ');
 };
 
+// Skin tones: reddish, not saturated red or orange. The mask reads 2 (R - B) + 0.5 (R - G), clamped to 0..1: greys
+// and blues give 0, skin 0.4 to 0.8, saturated reds and oranges 1. The table keeps the middle band.
+export const SKIN_TABLE = [0, 0, 0.2, 0.7, 1, 1, 1, 1, 0.6, 0.2, 0];
+const SKIN_MATRIX = '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.5 -0.5 -2 0 0';
+// The same mask in plain maths (tests).
+export const skinMask = (r: number, g: number, b: number): number => {
+	const x = Math.max(0, Math.min(1, 2.5 * r - 0.5 * g - 2 * b));
+	const n = SKIN_TABLE.length - 1;
+	const i = Math.min(n - 1, Math.floor(x * n));
+	return SKIN_TABLE[i] + (SKIN_TABLE[i + 1] - SKIN_TABLE[i]) * (x * n - i);
+};
+
 const gainMatrix = ([r, g, b]: [number, number, number]) => `${r.toFixed(4)} 0 0 0 0 0 ${g.toFixed(4)} 0 0 0 0 0 ${b.toFixed(4)} 0 0 0 0 0 1 0`;
 
 /* ---------------- SVG filter and vignette ---------------- */
@@ -168,7 +233,9 @@ export const GradeDefs: React.FC<{id: string; grade: Grade; preset?: GradePreset
 	const look = grade.lookOn !== false && p !== GRADE_PRESETS.none;
 	const k = look ? grade.intensity : 0;
 	const c = correctionOn(grade.correction) ? grade.correction : null;
-	const saturation = (1 + (p.saturation - 1) * k) * (c ? c.saturation : 1);
+	const lookSaturation = 1 + (p.saturation - 1) * k;
+	// Skin protection: the corrected colour (before the look) kept on skin tones, mixed by skinProtect.
+	const skin = k > 0 ? Math.max(0, Math.min(1, grade.skinProtect ?? 0)) : 0;
 	// Brightness as a gamma: black and white stay, the mid tones move (+0.5 = much brighter).
 	const exponent = (1 - grade.brightness * 0.8).toFixed(3);
 	const splitting = split !== undefined && split > 0 && split < 1;
@@ -192,6 +259,7 @@ export const GradeDefs: React.FC<{id: string; grade: Grade; preset?: GradePreset
 						<feFuncB type="table" tableValues={toneTable(c)} />
 					</feComponentTransfer>
 				) : null}
+				<feColorMatrix type="matrix" values={saturationMatrix(c ? c.saturation : 1)} result="corrected" />
 				{k > 0 ? (
 					<feComponentTransfer>
 						<feFuncR type="table" tableValues={mix(p.r, k)} />
@@ -199,7 +267,20 @@ export const GradeDefs: React.FC<{id: string; grade: Grade; preset?: GradePreset
 						<feFuncB type="table" tableValues={mix(p.b, k)} />
 					</feComponentTransfer>
 				) : null}
-				<feColorMatrix type="matrix" values={saturationMatrix(saturation)} />
+				<feColorMatrix type="matrix" values={saturationMatrix(lookSaturation)} result="looked" />
+				{skin > 0 ? (
+					<>
+						<feColorMatrix in="corrected" type="matrix" values={SKIN_MATRIX} />
+						<feComponentTransfer result="skinMask">
+							<feFuncA type="table" tableValues={SKIN_TABLE.map((v) => (v * skin).toFixed(3)).join(' ')} />
+						</feComponentTransfer>
+						<feComposite in="corrected" in2="skinMask" operator="in" result="skin" />
+						<feMerge>
+							<feMergeNode in="looked" />
+							<feMergeNode in="skin" />
+						</feMerge>
+					</>
+				) : null}
 				<feComponentTransfer result="graded">
 					<feFuncR type="gamma" amplitude="1" exponent={exponent} offset="0" />
 					<feFuncG type="gamma" amplitude="1" exponent={exponent} offset="0" />
@@ -220,6 +301,48 @@ export const GradeDefs: React.FC<{id: string; grade: Grade; preset?: GradePreset
 };
 
 export const gradeFilter = (id: string): string => `url(#${id})`;
+
+// Filter of the background layer (the rush without the speaker): blur, then less colourful, darker, cooler or warmer.
+// size: the filtered element in px, to express the blur in its bounding box when splitting before / after.
+export const BackgroundDefs: React.FC<{id: string; background: GradeBackground; split?: number; size: {width: number; height: number}}> = ({
+	id,
+	background: b,
+	split,
+	size,
+}) => {
+	const splitting = split !== undefined && split > 0 && split < 1;
+	const blur = b.blur * BACKGROUND_BLUR_PX;
+	const deviation = splitting ? `${(blur / size.width).toFixed(5)} ${(blur / size.height).toFixed(5)}` : blur.toFixed(2);
+	const dark = 1 - 0.6 * b.darken;
+	const gains: [number, number, number] = [(1 + 0.15 * b.temperature) * dark, dark, (1 - 0.15 * b.temperature) * dark];
+	return (
+		<svg width="0" height="0" style={{position: 'absolute'}} aria-hidden>
+			<filter
+				id={id}
+				colorInterpolationFilters="sRGB"
+				x="0"
+				y="0"
+				width="1"
+				height="1"
+				filterUnits="objectBoundingBox"
+				primitiveUnits={splitting ? 'objectBoundingBox' : 'userSpaceOnUse'}
+			>
+				{blur > 0.05 ? <feGaussianBlur stdDeviation={deviation} edgeMode="duplicate" /> : null}
+				<feColorMatrix type="matrix" values={saturationMatrix(1 - b.desaturate)} />
+				<feColorMatrix type="matrix" values={gainMatrix(gains)} result="treated" />
+				{splitting ? (
+					<>
+						<feOffset in="treated" dx="0" dy="0" x={split} y="0" width={1 - split} height="1" result="after" />
+						<feMerge>
+							<feMergeNode in="SourceGraphic" />
+							<feMergeNode in="after" />
+						</feMerge>
+					</>
+				) : null}
+			</filter>
+		</svg>
+	);
+};
 
 // Darkened corners of the look, over the filmed video only. split (0..1 of the canvas width): only right of it.
 export const Vignette: React.FC<{grade: Grade; preset?: GradePreset; split?: number}> = ({grade, preset, split}) => {

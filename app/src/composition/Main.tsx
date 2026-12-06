@@ -4,9 +4,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {AbsoluteFill, Audio, OffthreadVideo, Sequence, continueRender, delayRender, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
 import type {Edl, EdlSegment, EdlSfx} from '../edl/types';
 import type {Analysis} from '../model/analysis';
-import {faceAt} from '../model/analysis';
+import {faceAt, smoothFaceAt} from '../model/analysis';
 import {fontFamilyOf, themeFontFiles, type Theme} from '../model/theme';
-import {GradeDefs, Vignette, gradeActive, gradeFilter} from './grade';
+import {BackgroundDefs, GradeDefs, Vignette, backgroundActive, faceLightOf, gradeActive, gradeFilter} from './grade';
 import {CompositionProvider, mediaUrl, useLibraryUrl, useTheme, useVideoUrl, type MediaConfig} from './context';
 import {findCustomDiagram} from './custom/registry';
 import type {TemplateProps} from './diagrams/templates';
@@ -20,7 +20,9 @@ export type AudioConfig = {
 	sfxGains?: Record<string, number>;
 };
 
-export type MatteClip = {file: string; start: number; end: number};
+// kind 'background': the rush with the background opaque and the speaker transparent (background treatment);
+// absent: the speaker opaque, the rest transparent (what is behind the head).
+export type MatteClip = {file: string; start: number; end: number; kind?: 'background'};
 
 export type MainProps = {
 	edl: Edl;
@@ -31,6 +33,8 @@ export type MainProps = {
 	subscribeFile?: string | null;
 	// Speaker cutouts for bg pictures: rush pixels + alpha (VP9 with alpha), each over a rush time range.
 	mattes?: MatteClip[] | null;
+	// Face track of the import (data/analysis.json), for the face light of the grade.
+	face?: Analysis['face'] | null;
 	// compare (preview only, 0..1 of the width): before / after split of the colour grade, graded right of it.
 	overlays?: {safeZone?: boolean; face?: boolean; analysis?: Analysis | null; compare?: number | null};
 	muted?: boolean;
@@ -75,6 +79,7 @@ const useFonts = (theme: Theme, edl: Edl, libraryBase: string): boolean => {
 };
 
 const GRADE_ID = 'as-grade';
+const BACKGROUND_ID = 'as-background';
 
 // Line of the before / after comparison (preview only).
 const CompareLine: React.FC<{x: number}> = ({x}) => {
@@ -89,21 +94,24 @@ const CompareLine: React.FC<{x: number}> = ({x}) => {
 };
 
 // One kept segment of the rush, framed like the output. Also used for the speaker cutout (transparent, offset).
-const SegmentVideo: React.FC<{segment: EdlSegment; src: string; crop: Edl['crop']; muted: boolean; srcOffset?: number; transparent?: boolean}> = ({
-	segment,
-	src,
-	crop,
-	muted,
-	srcOffset,
-	transparent,
-}) => {
+const SegmentVideo: React.FC<{
+	segment: EdlSegment;
+	src: string;
+	crop: Edl['crop'];
+	muted: boolean;
+	srcOffset?: number;
+	transparent?: boolean;
+	background?: boolean;
+}> = ({segment, src, crop, muted, srcOffset, transparent, background}) => {
 	const theme = useTheme();
 	const {fps, width, height} = useVideoConfig();
 	// Cover the canvas from the full source height, then shift to the crop window.
 	const scale = height / crop.height;
 	const sourceWidth = crop.sourceWidth * scale;
 	// The colour grade of the theme, on the rush and on the speaker cutout alike.
-	const filter = gradeActive(theme.grade) ? gradeFilter(GRADE_ID) : undefined;
+	// The background layer adds its own treatment after the grade.
+	const filters = [gradeActive(theme.grade) ? gradeFilter(GRADE_ID) : '', background ? gradeFilter(BACKGROUND_ID) : ''].filter(Boolean);
+	const filter = filters.length ? filters.join(' ') : undefined;
 	return (
 		<AbsoluteFill style={{transform: segment.zoom ? `scale(${theme.zoom.scale})` : undefined, transformOrigin: `${width / 2}px ${theme.zoom.originY}px`}}>
 			<OffthreadVideo
@@ -238,14 +246,52 @@ const cutoutPieces = (edl: Edl, mattes: MatteClip[]) => {
 			if (to - from <= 0.001) continue;
 			const rushFrom = segment.srcStart + (from - segment.outStart);
 			const rushTo = segment.srcStart + (to - segment.outStart);
-			const matte = mattes.find((m) => m.start <= rushFrom + 0.01 && m.end >= rushTo - 0.01);
+			const matte = mattes.find((m) => !m.kind && m.start <= rushFrom + 0.01 && m.end >= rushTo - 0.01);
 			if (matte) pieces.push({key: `${range.start}-${segment.id}`, from, to, segment, matte, offset: rushFrom - matte.start});
 		}
 	}
 	return pieces;
 };
 
-const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlays, muted}) => {
+// Background layer of each kept segment that a background matte covers whole (the treatment shows only there: a
+// segment without its cutout keeps the plain grade rather than treating the speaker as background).
+export const backgroundPieces = (edl: Edl, mattes: MatteClip[]) =>
+	edl.segments.flatMap((segment) => {
+		const end = segment.srcStart + (segment.outEnd - segment.outStart);
+		const matte = mattes.find((m) => m.kind === 'background' && m.start <= segment.srcStart + 0.01 && m.end >= end - 0.01);
+		return matte ? [{segment, matte, offset: segment.srcStart - matte.start}] : [];
+	});
+
+// Soft light on the face: a warm radial glow in soft light blending, at the smoothed face position (zoom included).
+// from: output time of the enclosing Sequence (its frames count from there).
+const FaceLight: React.FC<{edl: Edl; face: Analysis['face']; strength: number; split?: number; from?: number}> = ({edl, face, strength, split, from = 0}) => {
+	const theme = useTheme();
+	const frame = useCurrentFrame();
+	const {fps, width, height} = useVideoConfig();
+	const t = from + frame / fps;
+	const segment = edl.segments.find((s) => t >= s.outStart && t < s.outEnd);
+	if (!segment) return null;
+	const found = smoothFaceAt(face, segment.srcStart + (t - segment.outStart), edl.crop, height);
+	if (!found) return null;
+	let [x, y, w, h] = found.box;
+	if (segment.zoom) {
+		const [cx, cy, s] = [width / 2, theme.zoom.originY, theme.zoom.scale];
+		[x, y, w, h] = [cx + (x - cx) * s, cy + (y - cy) * s, w * s, h * s];
+	}
+	const alpha = (0.55 * strength * found.presence).toFixed(3);
+	return (
+		<AbsoluteFill
+			style={{
+				pointerEvents: 'none',
+				mixBlendMode: 'soft-light',
+				clipPath: split !== undefined && split > 0 ? `inset(0 0 0 ${(split * 100).toFixed(2)}%)` : undefined,
+				background: `radial-gradient(ellipse ${(w * 1.1).toFixed(0)}px ${(h * 1.25).toFixed(0)}px at ${(x + w / 2).toFixed(0)}px ${(y + h * 0.55).toFixed(0)}px, rgba(255,240,222,${alpha}) 0%, rgba(255,240,222,0) 100%)`,
+			}}
+		/>
+	);
+};
+
+const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, face, overlays, muted}) => {
 	const theme = useTheme();
 	const video = useVideoUrl();
 	const {fps, width, height} = useVideoConfig();
@@ -259,6 +305,8 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 	const rush = video(edl.source);
 	// The layers of the video's format (short 9:16 or YouTube 16:9).
 	const {CutIn, Logo, Concept, Captions, Gauge, Subscribe, diagrams} = layersOf(edl.format);
+	const background = backgroundActive(theme.grade) ? backgroundPieces(edl, mattes ?? []) : [];
+	const faceLight = faceLightOf(theme.grade);
 
 	return (
 		<AbsoluteFill style={{backgroundColor: '#000'}}>
@@ -268,6 +316,16 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 					<SegmentVideo segment={segment} src={rush} crop={edl.crop} muted={!preview || Boolean(muted)} />
 				</Sequence>
 			))}
+			{/* The background without the speaker, treated, over the rush: the speaker stays the rush itself. */}
+			{background.length ? (
+				<BackgroundDefs id={BACKGROUND_ID} background={theme.grade!.background!} split={split} size={{width: edl.crop.sourceWidth * scale, height}} />
+			) : null}
+			{background.map((piece) => (
+				<Sequence key={`bg-${piece.segment.id}`} {...span(piece.segment.outStart, piece.segment.outEnd)} premountFor={Math.round(fps * 0.5)}>
+					<SegmentVideo segment={piece.segment} src={video(piece.matte.file)} crop={edl.crop} muted srcOffset={piece.offset} transparent background />
+				</Sequence>
+			))}
+			{faceLight > 0 && face ? <FaceLight edl={edl} face={face} strength={faceLight} split={compare} /> : null}
 			{theme.grade ? <Vignette grade={theme.grade} split={compare} /> : null}
 
 			{edl.assets.map((asset) => (
@@ -295,6 +353,8 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 			{cutoutPieces(edl, mattes ?? []).map((piece) => (
 				<Sequence key={piece.key} {...span(piece.from, piece.to)} premountFor={Math.round(fps * 0.5)}>
 					<SegmentVideo segment={piece.segment} src={video(piece.matte.file)} crop={edl.crop} muted srcOffset={piece.offset} transparent />
+					{/* The cutout covers the face: its light again on top. */}
+					{faceLight > 0 && face ? <FaceLight edl={edl} face={face} strength={faceLight} split={compare} from={piece.from} /> : null}
 				</Sequence>
 			))}
 

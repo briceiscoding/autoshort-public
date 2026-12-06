@@ -186,7 +186,19 @@ export const HELP_SECTIONS: Section[] = [
 							<li>
 								<B>Look</B> : <B>Natural clean</B>, <B>Cinematic</B>, <B>Warm film</B>, <B>Warm podcast</B>, <B>Cool tech</B>, <B>Punchy</B>,{' '}
 								<B>Faded matte</B>, <B>Moody</B>, <B>Black &amp; white</B>. Chaque vignette montre l'image sous la tête de lecture, puis règle
-								l'<B>Intensity</B> et la vignette.
+								l'<B>Intensity</B> et la vignette. <B>Skin protection</B> garde la couleur naturelle de la peau quand le look teinte l'image.
+							</li>
+							<li>
+								<B>Studio looks</B> (<B>Professional studio</B>, <B>Dark tech</B>, <B>Warm podcast</B>, <B>Cinematic portrait</B>,{' '}
+								<B>Clean creator</B>) : un look, une lumière sur le visage, la peau protégée et le fond traité en un clic. Ta correction est gardée.
+							</li>
+							<li>
+								<B>Face light</B> : une lumière douce qui suit ton visage (suivi du visage de l'import, lissé : pas de scintillement).
+							</li>
+							<li>
+								<B>Background</B> : derrière toi seulement, plus sombre, moins coloré, plus froid ou plus chaud, légèrement flou ; toi tu restes tel que
+								filmé. Il faut le détourage sur toute la vidéo : <B>Prepare media</B> le calcule (carte graphique, environ une seconde par seconde de
+								vidéo), sinon l'export le fait. Garde le flou léger : un flou fort fait un halo autour des cheveux.
 							</li>
 							<li>Les cases <B>Correction</B>, <B>Look</B> et <B>Vignette</B> coupent un effet sans perdre ses réglages ; <B>Reset all</B> remet la vidéo telle que filmée.</li>
 							<li>

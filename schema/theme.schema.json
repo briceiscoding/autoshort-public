@@ -1534,6 +1534,52 @@
             "saturation"
           ],
           "additionalProperties": false
+        },
+        "skinProtect": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "faceLight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "background": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "darken": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "desaturate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "blur": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "on",
+            "darken",
+            "desaturate",
+            "temperature",
+            "blur"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1625,6 +1671,52 @@
                   "temperature",
                   "tint",
                   "saturation"
+                ],
+                "additionalProperties": false
+              },
+              "skinProtect": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "faceLight": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "background": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "darken": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "desaturate": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "blur": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "on",
+                  "darken",
+                  "desaturate",
+                  "temperature",
+                  "blur"
                 ],
                 "additionalProperties": false
               }

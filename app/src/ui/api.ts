@@ -26,7 +26,7 @@ export type VideoState = {
 	files: {assets: string[]; rush: string[]; exports: string[]; diagrams: string[]};
 	// Absolute path of the project folder (projects/<slug>).
 	folder: string;
-	prepared: {subscribe: string | null; mattes: {file: string; start: number; end: number}[]};
+	prepared: {subscribe: string | null; mattes: {file: string; start: number; end: number; kind?: 'background'}[]};
 	notes: string | null;
 	// What produced the waiting draft: the author's feedback, or null for a proposal from scratch.
 	draftRequest: {feedback: string | null; at: number} | null;

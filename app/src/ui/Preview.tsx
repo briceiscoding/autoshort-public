@@ -81,6 +81,7 @@ export const Preview: React.FC = () => {
 			audio: {mode: 'preview'},
 			subscribeFile: video.prepared.subscribe,
 			mattes: video.prepared.mattes,
+			face: analysis?.face ?? null,
 			overlays: {safeZone: overlays.safeZone, face: overlays.face, analysis, compare: overlays.compare},
 			muted,
 		}),

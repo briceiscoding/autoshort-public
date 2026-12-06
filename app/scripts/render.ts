@@ -110,6 +110,10 @@ const renderAll = async () => {
 		mattes: existsSync(join(videoDir, 'data/cache/matte/index.json'))
 			? JSON.parse(readFileSync(join(videoDir, 'data/cache/matte/index.json'), 'utf-8'))
 			: [],
+		// Face track of the import, for the face light of the grade.
+		face: existsSync(join(videoDir, 'data/analysis.json'))
+			? (JSON.parse(readFileSync(join(videoDir, 'data/analysis.json'), 'utf-8')).face ?? null)
+			: null,
 	};
 	const composition = await selectComposition({serveUrl, id: 'Main', inputProps});
 

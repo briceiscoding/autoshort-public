@@ -54,3 +54,32 @@ export const faceAt = (
 	const [x, y, w, h] = best.box;
 	return [(x - crop.x) * k, (y - crop.y) * k, w * k, h * k];
 };
+
+// Face box at a rush time, smoothed over the neighbouring samples (Gaussian, sigma 0.35 s) so a light that follows it
+// never jitters; presence (0..1) fades it in and out where the face is found or lost. Canvas pixels, like faceAt.
+export const smoothFaceAt = (
+	face: Analysis['face'] | null | undefined,
+	t: number,
+	crop: {x: number; y: number; height: number},
+	canvasHeight: number,
+): {box: FaceBox; presence: number} | null => {
+	const samples = face?.samples;
+	if (!samples?.length) return null;
+	const sigma = 0.35;
+	let weight = 0;
+	let all = 0;
+	const sum = [0, 0, 0, 0];
+	for (const s of samples) {
+		const d = s.t - t;
+		if (Math.abs(d) > 3 * sigma) continue;
+		const w = Math.exp(-(d * d) / (2 * sigma * sigma));
+		all += w;
+		if (!s.box) continue;
+		weight += w;
+		s.box.forEach((v, i) => (sum[i] += v * w));
+	}
+	if (weight <= 1e-6) return null;
+	const k = canvasHeight / crop.height;
+	const [x, y, w, h] = sum.map((v) => v / weight);
+	return {box: [(x - crop.x) * k, (y - crop.y) * k, w * k, h * k], presence: Math.min(1, weight / all)};
+};

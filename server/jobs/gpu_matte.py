@@ -1,11 +1,15 @@
-"""Speaker cutout for `bg` pictures (picture behind the head): Robust Video Matting (CUDA, Apple MPS on macOS), only on the rush
-ranges that need it (each bg cut-in plus a 0.5 s margin). AI venv (ai/.venv).
+"""Speaker cutout: Robust Video Matting (CUDA, Apple MPS on macOS), only on the rush ranges that need it. AI venv (ai/.venv).
 
-Each range becomes data/cache/matte/<start_ms>_<end_ms>.webm: the rush pixels with the speaker's alpha (VP9 with alpha,
-played by the browser in the preview and by Remotion at export), indexed in data/cache/matte/index.json as rush times.
-Ranges already covered by an existing matte are not computed again. The rush is only read.
+- What is behind the head (bg cut-ins, texts and logos marked behind), plus a 0.5 s margin:
+  data/cache/matte/<start_ms>_<end_ms>.webm, the rush pixels with the speaker's alpha (the speaker drawn over them).
+- The background treatment of the colour grade (grade.background), over every kept span:
+  data/cache/matte/<start_ms>_<end_ms>_bg.webm, the rush pixels with the inverse alpha (the background, treated and
+  drawn over the rush: the speaker stays the rush itself, at full quality). Indexed with "kind": "background".
 
-Usage: python gpu_matte.py <project_dir>
+VP9 with alpha, played by the browser in the preview and by Remotion at export, indexed in data/cache/matte/index.json
+as rush times. Ranges already covered by an existing matte of the same kind are not computed again. The rush is only read.
+
+Usage: python gpu_matte.py <project_dir> [<theme.json>]
 """
 import json
 import subprocess
@@ -36,9 +40,38 @@ def behind_events(plan: dict) -> list[dict]:
             + [e for kind in ("concepts", "logos") for e in plan.get(kind, []) if e.get("behind")])
 
 
+def deep_merge(base, override):
+    if not isinstance(base, dict) or not isinstance(override, dict):
+        return base if override is None else override
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = deep_merge(out.get(key), value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
+def grade_of(plan: dict, theme: dict) -> dict:
+    """The video's grade: the theme's, with the plan's own (themeOverrides.grade) merged in, like resolveTheme."""
+    return deep_merge(theme.get("grade") or {}, (plan.get("themeOverrides") or {}).get("grade") or {})
+
+
+def background_active(grade: dict) -> bool:
+    """Same rule as backgroundActive in app/src/composition/grade.tsx."""
+    b = grade.get("background") or {}
+    return bool(b.get("on")) and any(abs(b.get(k) or 0) > 0.001 for k in ("darken", "desaturate", "temperature", "blur"))
+
+
+def background_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
+    """Every kept span of the rush, with margins, merged: the background treatment covers the whole video."""
+    return merge([(e["start"], e["end"]) for e in plan.get("spans", []) if e.get("keep")], duration)
+
+
 def needed_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
     """Rush ranges of everything behind the head (the plan is in rush time), with margins, merged."""
-    ranges = sorted((max(0.0, e["start"] - MARGIN_S), min(duration, e["end"] + MARGIN_S)) for e in behind_events(plan))
+    return merge([(e["start"], e["end"]) for e in behind_events(plan)], duration)
+
+
+def merge(spans: list[tuple[float, float]], duration: float) -> list[tuple[float, float]]:
+    ranges = sorted((max(0.0, a - MARGIN_S), min(duration, b + MARGIN_S)) for a, b in spans)
     merged: list[list[float]] = []
     for a, b in ranges:
         if merged and a <= merged[-1][1]:
@@ -48,8 +81,8 @@ def needed_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
     return [(round(a, 3), round(b, 3)) for a, b in merged]
 
 
-def covered(index: list[dict], a: float, b: float) -> bool:
-    return any(m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3 for m in index)
+def covered(index: list[dict], a: float, b: float, kind: str | None = None) -> bool:
+    return any(m.get("kind") == kind and m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3 for m in index)
 
 
 def load_model() -> MattingNetwork:
@@ -74,7 +107,8 @@ def max_height(plan: dict, probe: dict) -> float:
 
 
 def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: float, out: Path,
-                report=lambda f: None, limit: float = MAX_HEIGHT) -> None:
+                report=lambda f: None, limit: float = MAX_HEIGHT, invert: bool = False) -> None:
+    """invert: the alpha of the background (1 - speaker) instead of the speaker's."""
     fps = probe["fps"]
     scale = min(1.0, limit / probe["height"])
     w = int(round(probe["width"] * scale / 2)) * 2
@@ -108,7 +142,8 @@ def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: flo
             rgb = np.stack(batch)
             src = torch.from_numpy(rgb).to(device).permute(0, 3, 1, 2).float().div(255).unsqueeze(0)  # [1, T, 3, H, W]
             _, pha, *rec = model(src, *rec, ratio)
-            alpha = pha[0, :, 0].mul(255).round().byte().cpu().numpy()  # [T, H, W]
+            matte = pha[0, :, 0]
+            alpha = (1 - matte if invert else matte).mul(255).round().byte().cpu().numpy()  # [T, H, W]
             encoder.stdin.write(np.concatenate([rgb, alpha[..., None]], axis=-1).tobytes())
             done += len(batch)
             report(done / frames)
@@ -130,25 +165,29 @@ def main() -> None:
     folder = app / "cache" / "matte"
     folder.mkdir(parents=True, exist_ok=True)
     index = [m for m in (read_json(folder / "index.json") or []) if (folder / Path(m["file"]).name).exists()]
-    todo = [(a, b) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b)]
+    theme = read_json(Path(sys.argv[2])) if len(sys.argv) > 2 else {}
+    todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b)]
+    if background_active(grade_of(plan, theme or {})):
+        todo += [(a, b, "background") for a, b in background_ranges(plan, probe["duration"]) if not covered(index, a, b, "background")]
     if not todo:
-        print("every bg picture already has its cutout")
+        print("every cutout needed is already computed")
         write_json(folder / "index.json", index)
         return
     require_accelerator("the matting")
     model = load_model()
     rush = video / probe["rush"]
-    total = sum(b - a for a, b in todo)
+    total = sum(b - a for a, b, _ in todo)
     elapsed = 0.0
-    for a, b in todo:
-        out = folder / f"{int(a * 1000):07d}_{int(b * 1000):07d}.webm"
-        print(f"matting {a:.2f}-{b:.2f} s -> {out.name}", flush=True)
+    for a, b, kind in todo:
+        out = folder / f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}.webm"
+        what = "background" if kind else "speaker"
+        print(f"matting ({what}) {a:.2f}-{b:.2f} s -> {out.name}", flush=True)
         matte_range(model, rush, probe, a, b, out,
-                    lambda f, a=a, b=b, base=elapsed: progress((base + f * (b - a)) / total, f"matting {a:.1f}-{b:.1f} s"),
-                    max_height(plan, probe))
+                    lambda f, a=a, b=b, base=elapsed, what=what: progress((base + f * (b - a)) / total, f"{what} cutout {a:.1f}-{b:.1f} s"),
+                    max_height(plan, probe), invert=kind == "background")
         elapsed += b - a
-        index = [m for m in index if not (a <= m["start"] and m["end"] <= b)]
-        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b})
+        index = [m for m in index if not (m.get("kind") == kind and a <= m["start"] and m["end"] <= b)]
+        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, **({"kind": kind} if kind else {})})
         write_json(folder / "index.json", sorted(index, key=lambda m: m["start"]))
     result("mattes", len(index))
 

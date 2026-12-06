@@ -4,7 +4,23 @@
 import React, {useEffect, useState} from 'react';
 import type {Concept, CutIn, Plan} from '../model/plan';
 import {captionLimits, fontFamilyOf, type Theme, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
-import {DEFAULT_GRADE, GRADE_PRESETS, GradeDefs, NEUTRAL_CORRECTION, Vignette, gradeFilter, type Grade, type GradeCorrection} from '../composition/grade';
+import {
+	DEFAULT_GRADE,
+	GRADE_PRESETS,
+	GradeDefs,
+	NEUTRAL_BACKGROUND,
+	NEUTRAL_CORRECTION,
+	SCENES,
+	Vignette,
+	applyScene,
+	backgroundActive,
+	gradeFilter,
+	type Grade,
+	type GradeBackground,
+	type GradeCorrection,
+} from '../composition/grade';
+import {backgroundPieces} from '../composition/Main';
+import {JobsPanel} from './Panels';
 import {estimateCorrection, sampleFrames} from './autoEnhance';
 import {mediaUrl} from '../composition/context';
 import {api} from './api';
@@ -430,9 +446,36 @@ const CORRECTION_SLIDERS: {key: CorrectionKey; label: string; scale: number; min
 	{key: 'saturation', label: 'Saturation', scale: 100, min: 0, max: 200, step: 1, unit: '%'},
 ];
 
+type BackgroundKey = Exclude<keyof GradeBackground, 'on'>;
+const BACKGROUND_SLIDERS: {key: BackgroundKey; label: string; min: number}[] = [
+	{key: 'darken', label: 'Darker', min: 0},
+	{key: 'desaturate', label: 'Less colour', min: 0},
+	{key: 'temperature', label: 'Temperature (+ warmer, - cooler)', min: -100},
+	{key: 'blur', label: 'Blur (keep it light: strong blur haloes the hair)', min: 0},
+];
+
+// Is the speaker cutout ready for the background treatment: kept segments covered by a background matte.
+const BackgroundCutoutStatus: React.FC = () => {
+	const {edl, video} = useDerived();
+	const covered = backgroundPieces(edl, video.prepared.mattes).length;
+	const total = edl.segments.length;
+	if (total && covered === total) return <p className="small muted">Speaker cutout ready over the whole video.</p>;
+	return (
+		<div className="note warn">
+			<span className="small">
+				The background treatment needs the speaker cutout over the whole video ({covered} of {total} parts ready): until then those parts keep the
+				plain colour. Compute it now (GPU, about a second per second of video), or let the export do it.
+			</span>
+			<JobsPanel standalone startType="preview" />
+		</div>
+	);
+};
+
 const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = ({grade, onChange}) => {
 	const still = useStill();
 	const {edl, slug, analysis, theme, reload} = useDerived();
+	const background = grade.background ?? {...NEUTRAL_BACKGROUND, on: false};
+	const setBackground = (patch: Partial<GradeBackground>) => onChange({...grade, background: {...background, ...patch}});
 	const plan = useEditor((s) => s.plan)!;
 	const overlays = useEditor((s) => s.overlays);
 	const format = plan.output?.format ?? 'short';
@@ -486,7 +529,7 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 				<label className="check" title="The video as filmed on the left of the preview, graded on the right">
 					<input type="checkbox" checked={overlays.compare != null} onChange={(e) => editor.set({overlays: {...overlays, compare: e.target.checked ? 0.5 : null}})} /> Before / after
 				</label>
-				<button className="small" onClick={() => onChange(DEFAULT_GRADE)} title="Removes the correction, the look and the brightness">
+				<button className="small" onClick={() => onChange({...DEFAULT_GRADE, skinProtect: 0, faceLight: 0, background: {...NEUTRAL_BACKGROUND, on: false}})} title="Removes the correction, the look, the brightness, the face light and the background treatment">
 					Reset all
 				</button>
 			</div>
@@ -494,6 +537,18 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 				<Slider label="Split" value={Math.round(overlays.compare * 100)} min={5} max={95} unit="%" onChange={(v) => editor.set({overlays: {...overlays, compare: v / 100}})} />
 			) : null}
 			{message ? <p className="small muted">{message}</p> : null}
+
+			<fieldset>
+				<legend>Studio looks</legend>
+				<div className="row wrap">
+					{Object.entries(SCENES).map(([key, scene]) => (
+						<button key={key} className="small" title={scene.hint} onClick={() => onChange(applyScene(grade, scene))}>
+							{scene.label}
+						</button>
+					))}
+				</div>
+				<p className="muted small">A look, a light on the face, protected skin and a treated background in one click. Your correction (Auto Enhance) is kept.</p>
+			</fieldset>
 
 			<fieldset>
 				<legend>
@@ -542,6 +597,51 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 				<p className="muted small">{GRADE_PRESETS[current].hint} The pictures show the frame at the playhead: move it to try another shot.</p>
 				<ResetSlider label="Intensity" value={Math.round(grade.intensity * 100)} neutral={100} min={0} max={100} unit="%" onChange={(v) => onChange({...grade, intensity: Math.max(0, Math.min(1, v / 100))})} />
 				<Toggle label="Vignette (darker corners)" value={grade.vignetteOn !== false} onChange={(on) => onChange({...grade, vignetteOn: on})} />
+				<ResetSlider
+					label="Skin protection (faces keep their natural colour)"
+					value={Math.round((grade.skinProtect ?? 0) * 100)}
+					neutral={0}
+					min={0}
+					max={100}
+					unit="%"
+					onChange={(v) => onChange({...grade, skinProtect: v / 100 || undefined})}
+				/>
+			</fieldset>
+
+			<fieldset>
+				<legend>Face light</legend>
+				<ResetSlider
+					label="Soft light on the face"
+					value={Math.round((grade.faceLight ?? 0) * 100)}
+					neutral={0}
+					min={0}
+					max={100}
+					unit="%"
+					onChange={(v) => onChange({...grade, faceLight: v / 100 || undefined})}
+				/>
+				<p className="muted small">
+					{analysis?.face?.samples?.length
+						? 'Follows your face, smoothed over time (no flicker).'
+						: 'No face track for this video (import it again): the light does not show.'}
+				</p>
+			</fieldset>
+
+			<fieldset>
+				<legend>
+					<Toggle label="Background (behind you)" value={background.on} onChange={(on) => setBackground({on})} />
+				</legend>
+				{BACKGROUND_SLIDERS.map((s) => (
+					<ResetSlider
+						key={s.key}
+						label={s.label}
+						value={Math.round(background[s.key] * 100)}
+						neutral={0}
+						min={s.min}
+						max={100}
+						onChange={(v) => setBackground({[s.key]: v / 100})}
+					/>
+				))}
+				{backgroundActive(grade) ? <BackgroundCutoutStatus /> : <p className="muted small">Darker, calmer or blurred behind you, you stay as filmed: it uses the speaker cutout.</p>}
 			</fieldset>
 
 			<ResetSlider label="Brightness (mid tones)" value={Math.round(grade.brightness * 100)} neutral={0} min={-50} max={50} onChange={(v) => onChange({...grade, brightness: Math.max(-0.5, Math.min(0.5, v / 100))})} />

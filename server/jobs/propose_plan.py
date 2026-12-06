@@ -314,13 +314,13 @@ def apply_proposal(plan: dict, p: dict, allow_cuts: bool = True) -> dict:
     return plan
 
 
-AUTH_HINT = ("Claude Code is not connected: open Settings in AutoShort (home page) to paste a token, or run `claude` "
-             "once in a terminal to log in. Claude Code needs a Claude Pro or Max subscription, or an Anthropic Console API key.")
+AUTH_HINT = ("Claude Code is not connected: open Settings in AutoShort (home page) to paste a token (from `claude setup-token`, "
+             "valid one year), or run `claude auth login` in a terminal. Claude Code needs a Claude Pro or Max subscription, or an Anthropic Console API key.")
 
 
 def explain(text: str) -> str:
     low = text.lower()
-    if any(k in low for k in ("invalid api key", "not logged in", "please run /login", "authentication", "oauth", "401", "credit balance")):
+    if any(k in low for k in ("invalid api key", "not logged in", "please run /login", "authentication", "authenticate", "oauth", "401", "credit balance")):
         return text.strip()[:600] + " " + AUTH_HINT
     return text
 
@@ -338,6 +338,12 @@ def run_claude(command: str, prompt: str, cwd: Path) -> dict:
         done = subprocess.run(args, input=prompt if args is attempts[0] else prompt + "\n\nAnswer with ONLY the JSON object matching this schema:\n"
                               + json.dumps(PROPOSAL_SCHEMA), cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         last = (done.stderr or done.stdout)[-2000:]
+        try:  # on failure the JSON envelope still says why in "result" (an expired login, ...)
+            failed = json.loads(done.stdout) if done.returncode != 0 else None
+        except json.JSONDecodeError:
+            failed = None
+        if isinstance(failed, dict) and failed.get("result"):
+            last = str(failed["result"])
         if done.returncode != 0:
             print(f"claude exited {done.returncode}: {explain(last)}")
             continue

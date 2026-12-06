@@ -4,7 +4,8 @@
 import React, {useEffect, useState} from 'react';
 import type {Concept, CutIn, Plan} from '../model/plan';
 import {captionLimits, fontFamilyOf, type Theme, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
-import {DEFAULT_GRADE, GRADE_PRESETS, GradeDefs, Vignette, gradeFilter, type Grade} from '../composition/grade';
+import {DEFAULT_GRADE, GRADE_PRESETS, GradeDefs, NEUTRAL_CORRECTION, Vignette, gradeFilter, type Grade, type GradeCorrection} from '../composition/grade';
+import {estimateCorrection, sampleFrames} from './autoEnhance';
 import {mediaUrl} from '../composition/context';
 import {api} from './api';
 import {useDerived} from './context';
@@ -400,43 +401,185 @@ const useStill = (): string | null => {
 	return still;
 };
 
+const SIGNED = (v: number) => (v > 0 ? `+${v}` : `${v}`);
+
+// A slider with a button that puts its default value back (shown only when the value differs).
+const ResetSlider: React.FC<{label: string; value: number; neutral: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void}> = ({
+	neutral,
+	...props
+}) => (
+	<div className="row grade-slider">
+		<Slider {...props} />
+		{Math.abs(props.value - neutral) > 1e-6 ? (
+			<button className="small icon-only" title="Back to the default value" onClick={() => props.onChange(neutral)}>
+				↺
+			</button>
+		) : null}
+	</div>
+);
+
+type CorrectionKey = Exclude<keyof GradeCorrection, 'on'>;
+// Slider of each correction value: shown in percent (exposure in stops).
+const CORRECTION_SLIDERS: {key: CorrectionKey; label: string; scale: number; min: number; max: number; step: number; unit?: string}[] = [
+	{key: 'exposure', label: 'Exposure', scale: 1, min: -1, max: 1, step: 0.05, unit: 'EV'},
+	{key: 'contrast', label: 'Contrast', scale: 100, min: -100, max: 100, step: 1},
+	{key: 'highlights', label: 'Highlights', scale: 100, min: -100, max: 100, step: 1},
+	{key: 'shadows', label: 'Shadows', scale: 100, min: -100, max: 100, step: 1},
+	{key: 'temperature', label: 'Temperature (+ warmer)', scale: 100, min: -100, max: 100, step: 1},
+	{key: 'tint', label: 'Tint (+ magenta, - green)', scale: 100, min: -100, max: 100, step: 1},
+	{key: 'saturation', label: 'Saturation', scale: 100, min: 0, max: 200, step: 1, unit: '%'},
+];
+
 const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = ({grade, onChange}) => {
 	const still = useStill();
-	const {edl} = useDerived();
+	const {edl, slug, analysis, theme, reload} = useDerived();
+	const plan = useEditor((s) => s.plan)!;
+	const overlays = useEditor((s) => s.overlays);
+	const format = plan.output?.format ?? 'short';
+	const [busy, setBusy] = useState('');
+	const [message, setMessage] = useState('');
+	const [presetName, setPresetName] = useState('');
 	const current = GRADE_PRESETS[grade.preset] ? grade.preset : 'none';
+	const correction = grade.correction ?? NEUTRAL_CORRECTION;
+	const lookOn = grade.lookOn !== false;
+	const setCorrection = (patch: Partial<GradeCorrection>) => onChange({...grade, correction: {...correction, ...patch}});
+	const myPresets = theme.gradePresets ?? [];
+
+	const autoEnhance = async () => {
+		setBusy('auto');
+		setMessage('');
+		try {
+			const frames = await sampleFrames(slug, edl, analysis);
+			if (!frames.length) throw new Error('no kept segment to analyse');
+			const auto = estimateCorrection(frames);
+			onChange({...grade, correction: auto});
+			setMessage(
+				`Auto Enhance read ${frames.length} frames: exposure ${SIGNED(auto.exposure)} EV, temperature ${SIGNED(Math.round(auto.temperature * 100))}, contrast ${SIGNED(Math.round(auto.contrast * 100))}. Adjust any slider if needed.`,
+			);
+		} catch (e) {
+			setMessage(`Auto Enhance failed: ${e instanceof Error ? e.message : String(e)}`);
+		} finally {
+			setBusy('');
+		}
+	};
+
+	const savePresets = async (list: {name: string; grade: Grade}[], done: string) => {
+		setBusy('presets');
+		setMessage('');
+		try {
+			await api.patchTheme({gradePresets: list}, format);
+			await reload();
+			setMessage(done);
+		} catch (e) {
+			setMessage(String(e instanceof Error ? e.message : e));
+		} finally {
+			setBusy('');
+		}
+	};
+
 	return (
 		<div className="style-editor">
-			<div className="grade-grid" style={{['--grade-ratio' as string]: `${edl.width} / ${edl.height}`}}>
-				{Object.entries(GRADE_PRESETS).map(([key, preset]) => {
-					// Each look shown as it would be picked: at the current intensity (full when none is set yet).
-					const shown: Grade = {preset: key, intensity: current === 'none' || grade.intensity === 0 ? 1 : grade.intensity, brightness: grade.brightness};
-					return (
-						<button
-							key={key}
-							className={`grade-card ${key === current ? 'active' : ''}`}
-							title={preset.hint}
-							onClick={() => onChange({...grade, preset: key, intensity: shown.intensity})}
-						>
-							<GradeDefs id={`as-grade-card-${key}`} grade={shown} />
-							<span className="grade-still">
-								{still ? <img src={still} alt="" style={{filter: gradeFilter(`as-grade-card-${key}`)}} /> : null}
-								<Vignette grade={shown} />
-							</span>
-							<span className="grade-name">{preset.label}</span>
-						</button>
-					);
-				})}
+			<div className="row">
+				<button className="primary" disabled={busy === 'auto'} onClick={autoEnhance} title="Reads 8 frames of the video and sets the correction: white balance, exposure, contrast, highlights, shadows, saturation">
+					{busy === 'auto' ? 'Analysing…' : 'Auto Enhance'}
+				</button>
+				<label className="check" title="The video as filmed on the left of the preview, graded on the right">
+					<input type="checkbox" checked={overlays.compare != null} onChange={(e) => editor.set({overlays: {...overlays, compare: e.target.checked ? 0.5 : null}})} /> Before / after
+				</label>
+				<button className="small" onClick={() => onChange(DEFAULT_GRADE)} title="Removes the correction, the look and the brightness">
+					Reset all
+				</button>
 			</div>
-			<p className="muted small">{GRADE_PRESETS[current].hint} The pictures show the frame at the playhead: move it to try another shot.</p>
-			<Slider label="Intensity" value={Math.round(grade.intensity * 100)} min={0} max={100} unit="%" onChange={(v) => onChange({...grade, intensity: Math.max(0, Math.min(1, v / 100))})} />
-			<Slider label="Brightness" value={Math.round(grade.brightness * 100)} min={-50} max={50} onChange={(v) => onChange({...grade, brightness: Math.max(-0.5, Math.min(0.5, v / 100))})} />
-			{grade.preset !== 'none' || grade.brightness !== 0 ? (
+			{overlays.compare != null ? (
+				<Slider label="Split" value={Math.round(overlays.compare * 100)} min={5} max={95} unit="%" onChange={(v) => editor.set({overlays: {...overlays, compare: v / 100}})} />
+			) : null}
+			{message ? <p className="small muted">{message}</p> : null}
+
+			<fieldset>
+				<legend>
+					<Toggle label="Correction" value={correction.on} onChange={(on) => setCorrection({on})} />
+				</legend>
+				{CORRECTION_SLIDERS.map((s) => (
+					<ResetSlider
+						key={s.key}
+						label={s.label}
+						value={+(correction[s.key] * s.scale).toFixed(2)}
+						neutral={NEUTRAL_CORRECTION[s.key] * s.scale}
+						min={s.min}
+						max={s.max}
+						step={s.step}
+						unit={s.unit}
+						onChange={(v) => setCorrection({[s.key]: v / s.scale})}
+					/>
+				))}
+			</fieldset>
+
+			<fieldset>
+				<legend>
+					<Toggle label="Look" value={lookOn} onChange={(on) => onChange({...grade, lookOn: on})} />
+				</legend>
+				<div className="grade-grid" style={{['--grade-ratio' as string]: `${edl.width} / ${edl.height}`}}>
+					{Object.entries(GRADE_PRESETS).map(([key, preset]) => {
+						// Each look shown as it would be picked: with this video's correction, at the current intensity.
+						const shown: Grade = {...grade, preset: key, lookOn: true, intensity: current === 'none' || grade.intensity === 0 ? 1 : grade.intensity};
+						return (
+							<button
+								key={key}
+								className={`grade-card ${key === current ? 'active' : ''}`}
+								title={preset.hint}
+								onClick={() => onChange({...grade, preset: key, lookOn: true, intensity: shown.intensity})}
+							>
+								<GradeDefs id={`as-grade-card-${key}`} grade={shown} />
+								<span className="grade-still">
+									{still ? <img src={still} alt="" style={{filter: gradeFilter(`as-grade-card-${key}`)}} /> : null}
+									<Vignette grade={shown} />
+								</span>
+								<span className="grade-name">{preset.label}</span>
+							</button>
+						);
+					})}
+				</div>
+				<p className="muted small">{GRADE_PRESETS[current].hint} The pictures show the frame at the playhead: move it to try another shot.</p>
+				<ResetSlider label="Intensity" value={Math.round(grade.intensity * 100)} neutral={100} min={0} max={100} unit="%" onChange={(v) => onChange({...grade, intensity: Math.max(0, Math.min(1, v / 100))})} />
+				<Toggle label="Vignette (darker corners)" value={grade.vignetteOn !== false} onChange={(on) => onChange({...grade, vignetteOn: on})} />
+			</fieldset>
+
+			<ResetSlider label="Brightness (mid tones)" value={Math.round(grade.brightness * 100)} neutral={0} min={-50} max={50} onChange={(v) => onChange({...grade, brightness: Math.max(-0.5, Math.min(0.5, v / 100))})} />
+
+			<fieldset>
+				<legend>My presets</legend>
+				{myPresets.length ? (
+					<div className="my-presets">
+						{myPresets.map((p, i) => (
+							<div key={`${p.name}-${i}`} className="row">
+								<span className="grow">{p.name}</span>
+								<button className="small" onClick={() => onChange(p.grade)} title="Correction, look and brightness of this preset">
+									Apply
+								</button>
+								<button className="small" disabled={busy === 'presets'} onClick={() => savePresets(myPresets.filter((_, j) => j !== i), `Preset "${p.name}" deleted.`)}>
+									Delete
+								</button>
+							</div>
+						))}
+					</div>
+				) : (
+					<p className="muted small">Save this video's colour (correction, look, brightness) to reuse it on your other videos.</p>
+				)}
 				<div className="row">
-					<button className="small" onClick={() => onChange(DEFAULT_GRADE)}>
-						Reset (video as filmed)
+					<input className="grow" value={presetName} placeholder="Preset name, e.g. Office morning" onChange={(e) => setPresetName(e.target.value)} />
+					<button
+						className="small"
+						disabled={!presetName.trim() || busy === 'presets'}
+						onClick={() => {
+							const name = presetName.trim();
+							savePresets([...myPresets.filter((p) => p.name !== name), {name, grade}], `Preset "${name}" saved.`);
+							setPresetName('');
+						}}
+					>
+						Save current
 					</button>
 				</div>
-			) : null}
+			</fieldset>
 		</div>
 	);
 };

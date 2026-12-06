@@ -30,6 +30,9 @@ export default defineConfig({
 		port: config.frontendPort,
 		strictPort: true,
 		fs: {allow: [root, projects]},
+		// The backend saves the theme files (Styles: Save as default, My presets) and the editor reads the theme from the
+		// API: a save must not hot-reload the page (that reset the selection to the Captions tab).
+		watch: {ignored: ['**/theme/theme.json', '**/theme/theme.landscape.json']},
 		proxy: {'/api': backend, '/media': backend, '/library': backend, '/style-files': backend},
 	},
 });

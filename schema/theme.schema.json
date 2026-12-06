@@ -1474,6 +1474,66 @@
           "type": "number",
           "minimum": -0.5,
           "maximum": 0.5
+        },
+        "lookOn": {
+          "type": "boolean"
+        },
+        "vignetteOn": {
+          "type": "boolean"
+        },
+        "correction": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "exposure": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "contrast": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "highlights": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "shadows": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "tint": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "saturation": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "on",
+            "exposure",
+            "contrast",
+            "highlights",
+            "shadows",
+            "temperature",
+            "tint",
+            "saturation"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1482,6 +1542,107 @@
         "brightness"
       ],
       "additionalProperties": false
+    },
+    "gradePresets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "grade": {
+            "type": "object",
+            "properties": {
+              "preset": {
+                "type": "string"
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "brightness": {
+                "type": "number",
+                "minimum": -0.5,
+                "maximum": 0.5
+              },
+              "lookOn": {
+                "type": "boolean"
+              },
+              "vignetteOn": {
+                "type": "boolean"
+              },
+              "correction": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "exposure": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "contrast": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "highlights": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "shadows": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "tint": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  },
+                  "saturation": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "required": [
+                  "on",
+                  "exposure",
+                  "contrast",
+                  "highlights",
+                  "shadows",
+                  "temperature",
+                  "tint",
+                  "saturation"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "preset",
+              "intensity",
+              "brightness"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "grade"
+        ],
+        "additionalProperties": false
+      }
     },
     "hesitations": {
       "type": "array",

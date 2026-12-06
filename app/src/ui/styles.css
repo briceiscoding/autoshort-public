@@ -556,3 +556,6 @@ a.icon-btn:hover { color: var(--text); background: var(--hover); }
 .grade-still { position: relative; display: block; aspect-ratio: var(--grade-ratio); border-radius: 7px; overflow: hidden; background: #222; }
 .grade-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .grade-name { font-size: 12px; text-align: center; }
+.grade-slider { align-items: flex-end; flex-wrap: nowrap; }
+.grade-slider > .field { flex: 1; }
+.my-presets { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }

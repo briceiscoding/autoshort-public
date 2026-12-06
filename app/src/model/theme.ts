@@ -68,6 +68,37 @@ export type TextStylePatch = z.infer<typeof TextStylePatchSchema>;
 export const TEXT_STYLE_KINDS = ['caption', 'highlight', 'concept', 'keyword'] as const;
 export type TextStyleKind = (typeof TEXT_STYLE_KINDS)[number];
 
+// Correction of the filmed video, applied before the look: exposure in stops, the others -1..1 (0 = unchanged),
+// temperature + = warmer, tint + = magenta, saturation 1 = unchanged. Auto Enhance fills it from the footage.
+export const GradeCorrectionSchema = z
+	.object({
+		on: z.boolean(),
+		exposure: z.number().min(-1).max(1),
+		contrast: z.number().min(-1).max(1),
+		highlights: z.number().min(-1).max(1),
+		shadows: z.number().min(-1).max(1),
+		temperature: z.number().min(-1).max(1),
+		tint: z.number().min(-1).max(1),
+		saturation: z.number().min(0).max(2),
+	})
+	.strict();
+
+// Grade: correction, then a preset look mixed by intensity (0..1), then a brightness (-0.5..0.5, black and white
+// kept). lookOn / vignetteOn: false switches that effect off and keeps its settings (absent = on).
+export const GradeSchema = z
+	.object({
+		preset: z.string(),
+		intensity: z.number().min(0).max(1),
+		brightness: z.number().min(-0.5).max(0.5),
+		lookOn: z.boolean().optional(),
+		vignetteOn: z.boolean().optional(),
+		correction: GradeCorrectionSchema.optional(),
+	})
+	.strict();
+
+export type Grade = z.infer<typeof GradeSchema>;
+export type GradeCorrection = z.infer<typeof GradeCorrectionSchema>;
+
 export const ThemeSchema = z
 	.object({
 		schemaVersion: z.literal(1),
@@ -186,12 +217,10 @@ export const ThemeSchema = z
 			.object({file: z.string(), scale: z.number(), x: z.number(), y: z.number(), keyColor: z.string()})
 			.strict(),
 		calm: z.object({enabled: z.boolean()}).strict(),
-		// Colour grade of the filmed video (composition/grade.tsx): a preset look mixed by intensity (0..1), plus a
-		// brightness (-0.5..0.5, black and white kept). Absent: the video as filmed.
-		grade: z
-			.object({preset: z.string(), intensity: z.number().min(0).max(1), brightness: z.number().min(-0.5).max(0.5)})
-			.strict()
-			.optional(),
+		// Colour grade of the filmed video (composition/grade.tsx). Absent: the video as filmed.
+		grade: GradeSchema.optional(),
+		// Grades saved under a name from the Colour tab ("My presets"), applied whole.
+		gradePresets: z.array(z.object({name: z.string().min(1), grade: GradeSchema}).strict()).optional(),
 		hesitations: z.array(z.string()),
 		callToAction: z.array(z.string()),
 	})

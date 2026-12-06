@@ -1,4 +1,5 @@
 // Remotion Player with the theme applied, overlays, and direct manipulation of the selected logo or card.
+import {gradeActive} from '../composition/grade';
 import {Player, type PlayerRef} from '@remotion/player';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {activeBlock, layoutBlock} from '../composition/Captions';
@@ -80,7 +81,7 @@ export const Preview: React.FC = () => {
 			audio: {mode: 'preview'},
 			subscribeFile: video.prepared.subscribe,
 			mattes: video.prepared.mattes,
-			overlays: {safeZone: overlays.safeZone, face: overlays.face, analysis},
+			overlays: {safeZone: overlays.safeZone, face: overlays.face, analysis, compare: overlays.compare},
 			muted,
 		}),
 		[edl, theme, slug, video.prepared.subscribe, video.prepared.mattes, overlays, analysis, muted],
@@ -97,6 +98,11 @@ export const Preview: React.FC = () => {
 					<>
 						<label><input type="checkbox" checked={overlays.safeZone} onChange={(e) => editor.set({overlays: {...overlays, safeZone: e.target.checked}})} /> Safe zone</label>
 						<label><input type="checkbox" checked={overlays.face} onChange={(e) => editor.set({overlays: {...overlays, face: e.target.checked}})} /> Face box</label>
+						{gradeActive(theme.grade) ? (
+							<label title="Splits the preview: the video as filmed on the left, with its colour grade on the right">
+								<input type="checkbox" checked={overlays.compare != null} onChange={(e) => editor.set({overlays: {...overlays, compare: e.target.checked ? 0.5 : null}})} /> Before / after
+							</label>
+						) : null}
 					</>
 				)}
 				<label><input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} /> Mute</label>

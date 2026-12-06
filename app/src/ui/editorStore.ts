@@ -22,7 +22,8 @@ export type EditorState = {
 	selection: Selection;
 	// Output time of the playhead (seconds).
 	time: number;
-	overlays: {safeZone: boolean; face: boolean};
+	// compare: before / after split of the colour grade (0..1 of the width), null = off.
+	overlays: {safeZone: boolean; face: boolean; compare?: number | null};
 	saveStatus: 'saved' | 'dirty' | 'saving' | 'error';
 	saveError?: string;
 	// While a job rebuilds the plan (import, reset): no autosave, the new plan replaces this one when it is done.

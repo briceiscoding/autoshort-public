@@ -176,9 +176,25 @@ export const HELP_SECTIONS: Section[] = [
 						Sous <B>Captions</B> : combien de mots tiennent par bloc à cette taille, et <B>Re-split captions</B> pour redécouper avec.
 					</li>
 					<li>
-						<B>Colour</B> : l'étalonnage de ta vidéo filmée (toi, pas les images ni les textes). Choisis un look (<B>Cinematic</B>, <B>Warm film</B>,{' '}
-						<B>Cool tech</B>, <B>Punchy</B>, <B>Faded matte</B>, <B>Moody</B>, <B>Black &amp; white</B>) : chaque vignette montre l'image sous la tête de
-						lecture avec ce look. Puis règle l'<B>Intensity</B> et la <B>Brightness</B>. L'export est identique à l'aperçu.
+						<B>Colour</B> : l'étalonnage de ta vidéo filmée (toi, pas les images ni les textes). L'export est identique à l'aperçu.
+						<ul>
+							<li>
+								<B>Auto Enhance</B> lit 8 images de ta vidéo et règle la <B>Correction</B> : balance des blancs, exposition, contraste, hautes
+								lumières, ombres, saturation. Une seule correction pour toute la vidéo, donc aucun scintillement. Ajuste ensuite n'importe quel curseur
+								(↺ le remet à zéro).
+							</li>
+							<li>
+								<B>Look</B> : <B>Natural clean</B>, <B>Cinematic</B>, <B>Warm film</B>, <B>Warm podcast</B>, <B>Cool tech</B>, <B>Punchy</B>,{' '}
+								<B>Faded matte</B>, <B>Moody</B>, <B>Black &amp; white</B>. Chaque vignette montre l'image sous la tête de lecture, puis règle
+								l'<B>Intensity</B> et la vignette.
+							</li>
+							<li>Les cases <B>Correction</B>, <B>Look</B> et <B>Vignette</B> coupent un effet sans perdre ses réglages ; <B>Reset all</B> remet la vidéo telle que filmée.</li>
+							<li>
+								<B>Before / after</B> (ici ou au-dessus de l'aperçu) coupe l'aperçu en deux : à gauche la vidéo telle que filmée, à droite étalonnée.
+								Le curseur <B>Split</B> déplace la ligne.
+							</li>
+							<li><B>My presets</B> : enregistre l'étalonnage de cette vidéo sous un nom pour le réappliquer sur tes autres vidéos.</li>
+						</ul>
 					</li>
 					<li>
 						Tes réglages valent pour ce short. <B>Save as default for all videos</B> en fait le style de tous tes futurs shorts.

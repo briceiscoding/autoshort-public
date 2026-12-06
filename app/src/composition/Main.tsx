@@ -31,7 +31,8 @@ export type MainProps = {
 	subscribeFile?: string | null;
 	// Speaker cutouts for bg pictures: rush pixels + alpha (VP9 with alpha), each over a rush time range.
 	mattes?: MatteClip[] | null;
-	overlays?: {safeZone?: boolean; face?: boolean; analysis?: Analysis | null};
+	// compare (preview only, 0..1 of the width): before / after split of the colour grade, graded right of it.
+	overlays?: {safeZone?: boolean; face?: boolean; analysis?: Analysis | null; compare?: number | null};
 	muted?: boolean;
 };
 
@@ -74,6 +75,18 @@ const useFonts = (theme: Theme, edl: Edl, libraryBase: string): boolean => {
 };
 
 const GRADE_ID = 'as-grade';
+
+// Line of the before / after comparison (preview only).
+const CompareLine: React.FC<{x: number}> = ({x}) => {
+	const tag: React.CSSProperties = {position: 'absolute', top: 40, padding: '8px 18px', borderRadius: 999, background: 'rgba(0,0,0,0.65)', color: '#fff', font: '700 34px sans-serif', letterSpacing: 2};
+	return (
+		<AbsoluteFill style={{pointerEvents: 'none'}}>
+			<div style={{position: 'absolute', left: x - 2, top: 0, bottom: 0, width: 4, background: 'rgba(255,255,255,0.9)', boxShadow: '0 0 12px rgba(0,0,0,0.6)'}} />
+			<div style={{...tag, left: x - 24, transform: 'translateX(-100%)'}}>BEFORE</div>
+			<div style={{...tag, left: x + 24}}>AFTER</div>
+		</AbsoluteFill>
+	);
+};
 
 // One kept segment of the rush, framed like the output. Also used for the speaker cutout (transparent, offset).
 const SegmentVideo: React.FC<{segment: EdlSegment; src: string; crop: Edl['crop']; muted: boolean; srcOffset?: number; transparent?: boolean}> = ({
@@ -216,7 +229,11 @@ const cutoutPieces = (edl: Edl, mattes: MatteClip[]) => {
 const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlays, muted}) => {
 	const theme = useTheme();
 	const video = useVideoUrl();
-	const {fps} = useVideoConfig();
+	const {fps, width, height} = useVideoConfig();
+	// Before / after: the split in canvas px, then as a fraction of the filmed video element (wider than the canvas).
+	const compare = overlays?.compare ?? undefined;
+	const scale = height / edl.crop.height;
+	const split = compare === undefined ? undefined : (edl.crop.x * scale + compare * width) / (edl.crop.sourceWidth * scale);
 	const toFrame = (seconds: number) => Math.round(seconds * fps);
 	const span = (start: number, end: number) => ({from: toFrame(start), durationInFrames: Math.max(1, toFrame(end) - toFrame(start))});
 	const preview = audio.mode === 'preview';
@@ -226,13 +243,13 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 
 	return (
 		<AbsoluteFill style={{backgroundColor: '#000'}}>
-			{gradeActive(theme.grade) ? <GradeDefs id={GRADE_ID} grade={theme.grade!} /> : null}
+			{gradeActive(theme.grade) ? <GradeDefs id={GRADE_ID} grade={theme.grade!} split={split} /> : null}
 			{edl.segments.map((segment) => (
 				<Sequence key={segment.id} {...span(segment.outStart, segment.outEnd)} layout="none">
 					<SegmentVideo segment={segment} src={rush} crop={edl.crop} muted={!preview || Boolean(muted)} />
 				</Sequence>
 			))}
-			{theme.grade ? <Vignette grade={theme.grade} /> : null}
+			{theme.grade ? <Vignette grade={theme.grade} split={compare} /> : null}
 
 			{edl.assets.map((asset) => (
 				<Sequence key={asset.id} {...span(asset.start, asset.end)} premountFor={Math.round(fps * 0.5)}>
@@ -298,6 +315,7 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 					))
 				: null}
 
+			{compare !== undefined ? <CompareLine x={compare * width} /> : null}
 			{overlays?.safeZone || overlays?.face ? (
 				<Overlays edl={edl} safeZone={Boolean(overlays.safeZone)} face={Boolean(overlays.face)} analysis={overlays.analysis} />
 			) : null}

@@ -8,6 +8,7 @@ import {fmtTime, player, useDerived} from './context';
 import {editor, useEditor} from './editorStore';
 import * as ops from './ops';
 import {JobsPanel} from './Panels';
+import {activeMattes} from './prepared';
 import {HelpLink} from './Help';
 import {ConceptStyleSection, CutInFrameSection, StylesPanel} from './Styles';
 
@@ -464,8 +465,8 @@ const BehindField: React.FC<{value: boolean; start: number; end: number; what: s
 
 // start / end in rush time (the plan's), like the matte index.
 const BgCutoutStatus: React.FC<{start: number; end: number; what: string}> = ({start, end, what}) => {
-	const {video} = useDerived();
-	const ready = video.prepared.mattes.some((m) => !m.kind && m.start <= start + 0.01 && m.end >= end - 0.01);
+	const {video, theme} = useDerived();
+	const ready = activeMattes(video.prepared, theme.grade).some((m) => !m.kind && m.start <= start + 0.01 && m.end >= end - 0.01);
 	return (
 		<div className={`note ${ready ? 'ok' : 'warn'}`}>
 			{ready ? (

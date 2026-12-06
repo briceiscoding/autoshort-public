@@ -200,6 +200,13 @@ export const HELP_SECTIONS: Section[] = [
 								filmé. Il faut le détourage sur toute la vidéo : <B>Prepare media</B> le calcule (carte graphique, environ une seconde par seconde de
 								vidéo), sinon l'export le fait. Garde le flou léger : un flou fort fait un halo autour des cheveux.
 							</li>
+							<li>
+								<B>Clean video (computed)</B> : <B>Noise reduction</B>, <B>Sharpness</B> et une <B>LUT</B> <code>.cube</code> (avec sa force), calculées
+								une fois par <B>Prepare media</B> (encodeur de la carte graphique, environ un tiers de la durée de la vidéo), puis lues par l'aperçu et
+								l'export. Ta vidéo filmée n'est jamais modifiée ; tant que ce n'est pas calculé, l'aperçu montre la vidéo telle que filmée. LUTs fournies :
+								teal-orange, warm-film, bleach-bypass, cool-night, clean-contrast ; <B>Add a .cube…</B> ajoute les tiennes (DaVinci Resolve, Premiere…)
+								dans <code>library/luts</code>. Le <B>Before / after</B> compare l'étalonnage en direct : la vidéo nettoyée est des deux côtés.
+							</li>
 							<li>Les cases <B>Correction</B>, <B>Look</B> et <B>Vignette</B> coupent un effet sans perdre ses réglages ; <B>Reset all</B> remet la vidéo telle que filmée.</li>
 							<li>
 								<B>Before / after</B> (ici ou au-dessus de l'aperçu) coupe l'aperçu en deux : à gauche la vidéo telle que filmée, à droite étalonnée.

@@ -1580,6 +1580,39 @@
             "blur"
           ],
           "additionalProperties": false
+        },
+        "clean": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "denoise": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "sharpen": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "lut": {
+              "type": "string"
+            },
+            "lutStrength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "on",
+            "denoise",
+            "sharpen",
+            "lutStrength"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1717,6 +1750,39 @@
                   "desaturate",
                   "temperature",
                   "blur"
+                ],
+                "additionalProperties": false
+              },
+              "clean": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "denoise": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "sharpen": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "lut": {
+                    "type": "string"
+                  },
+                  "lutStrength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "on",
+                  "denoise",
+                  "sharpen",
+                  "lutStrength"
                 ],
                 "additionalProperties": false
               }

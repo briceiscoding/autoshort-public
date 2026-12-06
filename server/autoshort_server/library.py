@@ -171,6 +171,20 @@ def _save_media(sub: str, name: str, data: bytes, extensions: tuple[str, ...]) -
     return path
 
 
+def list_luts() -> list[str]:
+    """.cube LUTs of the library, as paths relative to the library ("luts/x.cube"), for the cleaned video."""
+    return sorted(f"luts/{f.name}" for f in _library_dir("luts").iterdir()
+                  if f.is_file() and f.suffix.lower() == ".cube" and not f.name.startswith("._"))
+
+
+def save_lut(name: str, data: bytes) -> str:
+    """Add a 3D LUT (.cube) to library/luts; 1D LUTs and other text are refused."""
+    text = data[:200_000].decode("utf-8", errors="replace")
+    if "LUT_3D_SIZE" not in text:
+        raise LibraryError("not a 3D .cube LUT (no LUT_3D_SIZE line)")
+    return f"luts/{_save_media('luts', name, data, ('.cube',)).name}"
+
+
 def brand_kit() -> dict:
     """What the app needs from the library and whether it is there: subscribe overlay, sound effect per moment."""
     root = load_config().library_root

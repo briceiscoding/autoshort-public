@@ -22,7 +22,11 @@ export type AudioConfig = {
 
 // kind 'background': the rush with the background opaque and the speaker transparent (background treatment);
 // absent: the speaker opaque, the rest transparent (what is behind the head).
-export type MatteClip = {file: string; start: number; end: number; kind?: 'background'};
+// clean: key of the cleaned video its pixels come from (absent: the rush).
+export type MatteClip = {file: string; start: number; end: number; kind?: 'background'; clean?: string};
+
+// The cutouts computed from the video being played (the cleaned video of that key, or the rush for null).
+export const usableMattes = (mattes: MatteClip[], clean: string | null): MatteClip[] => mattes.filter((m) => (m.clean ?? null) === clean);
 
 export type MainProps = {
 	edl: Edl;
@@ -33,6 +37,8 @@ export type MainProps = {
 	subscribeFile?: string | null;
 	// Speaker cutouts for bg pictures: rush pixels + alpha (VP9 with alpha), each over a rush time range.
 	mattes?: MatteClip[] | null;
+	// Cleaned video of the grade (noise reduction, sharpness, LUT), played instead of the rush when it is ready.
+	rushFile?: string | null;
 	// Face track of the import (data/analysis.json), for the face light of the grade.
 	face?: Analysis['face'] | null;
 	// compare (preview only, 0..1 of the width): before / after split of the colour grade, graded right of it.
@@ -291,7 +297,7 @@ const FaceLight: React.FC<{edl: Edl; face: Analysis['face']; strength: number; s
 	);
 };
 
-const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, face, overlays, muted}) => {
+const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, rushFile, face, overlays, muted}) => {
 	const theme = useTheme();
 	const video = useVideoUrl();
 	const {fps, width, height} = useVideoConfig();
@@ -302,7 +308,7 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, face, o
 	const toFrame = (seconds: number) => Math.round(seconds * fps);
 	const span = (start: number, end: number) => ({from: toFrame(start), durationInFrames: Math.max(1, toFrame(end) - toFrame(start))});
 	const preview = audio.mode === 'preview';
-	const rush = video(edl.source);
+	const rush = video(rushFile ?? edl.source);
 	// The layers of the video's format (short 9:16 or YouTube 16:9).
 	const {CutIn, Logo, Concept, Captions, Gauge, Subscribe, diagrams} = layersOf(edl.format);
 	const background = backgroundActive(theme.grade) ? backgroundPieces(edl, mattes ?? []) : [];

@@ -1,9 +1,9 @@
 // Styles tab: the look of each type of text (captions, highlighted words, concepts) for this video, saved as the
 // default of every video on demand, plus the fonts of the library (upload a file or import a Google Fonts family).
 // One concept can also get its own look (Inspector), then hand it to every concept ("apply to all").
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import type {Concept, CutIn, Plan} from '../model/plan';
-import {captionLimits, fontFamilyOf, type Theme, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
+import {captionLimits, cleanKey, fontFamilyOf, type GradeClean, type Theme, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
 import {
 	DEFAULT_GRADE,
 	GRADE_PRESETS,
@@ -21,6 +21,7 @@ import {
 } from '../composition/grade';
 import {backgroundPieces} from '../composition/Main';
 import {JobsPanel} from './Panels';
+import {activeMattes} from './prepared';
 import {estimateCorrection, sampleFrames} from './autoEnhance';
 import {mediaUrl} from '../composition/context';
 import {api} from './api';
@@ -456,8 +457,8 @@ const BACKGROUND_SLIDERS: {key: BackgroundKey; label: string; min: number}[] = [
 
 // Is the speaker cutout ready for the background treatment: kept segments covered by a background matte.
 const BackgroundCutoutStatus: React.FC = () => {
-	const {edl, video} = useDerived();
-	const covered = backgroundPieces(edl, video.prepared.mattes).length;
+	const {edl, video, theme} = useDerived();
+	const covered = backgroundPieces(edl, activeMattes(video.prepared, theme.grade)).length;
 	const total = edl.segments.length;
 	if (total && covered === total) return <p className="small muted">Speaker cutout ready over the whole video.</p>;
 	return (
@@ -468,6 +469,90 @@ const BackgroundCutoutStatus: React.FC = () => {
 			</span>
 			<JobsPanel standalone startType="preview" />
 		</div>
+	);
+};
+
+const NO_CLEAN: GradeClean = {on: false, denoise: 0, sharpen: 0, lutStrength: 1};
+const lutLabel = (file: string) => file.replace(/^luts\//, '').replace(/\.cube$/i, '');
+
+// Cleaned video: settings, LUT of the library (or a new .cube), and whether it is computed for these settings.
+const CleanSection: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = ({grade, onChange}) => {
+	const {video} = useDerived();
+	const [luts, setLuts] = useState<string[]>([]);
+	const input = useRef<HTMLInputElement>(null);
+	const [message, setMessage] = useState('');
+	const clean = grade.clean ?? NO_CLEAN;
+	const set = (patch: Partial<GradeClean>) => onChange({...grade, clean: {...clean, ...patch}});
+	const key = cleanKey(grade.clean);
+	const ready = key !== null && Boolean(video.prepared.clean?.some((c) => c.key === key));
+	useEffect(() => {
+		api.luts().then(setLuts, () => setLuts([]));
+	}, []);
+	const upload = async (file: File) => {
+		setMessage('');
+		try {
+			const {file: saved} = await api.uploadLut(file);
+			setLuts(await api.luts());
+			set({on: true, lut: saved, lutStrength: clean.lut ? clean.lutStrength : 1});
+			setMessage(`${lutLabel(saved)} added to the library.`);
+		} catch (e) {
+			setMessage(String(e instanceof Error ? e.message : e));
+		}
+	};
+	return (
+		<fieldset>
+			<legend>
+				<Toggle label="Clean video (computed)" value={clean.on} onChange={(on) => set({on})} />
+			</legend>
+			<ResetSlider label="Noise reduction" value={Math.round(clean.denoise * 100)} neutral={0} min={0} max={100} unit="%" onChange={(v) => set({denoise: v / 100})} />
+			<ResetSlider label="Sharpness" value={Math.round(clean.sharpen * 100)} neutral={0} min={0} max={100} unit="%" onChange={(v) => set({sharpen: v / 100})} />
+			<label className="field">
+				<span>LUT (.cube)</span>
+				<select value={clean.lut ?? ''} onChange={(e) => set({lut: e.target.value || undefined})}>
+					<option value="">None</option>
+					{luts.map((l) => (
+						<option key={l} value={l}>
+							{lutLabel(l)}
+						</option>
+					))}
+				</select>
+			</label>
+			{clean.lut ? (
+				<ResetSlider label="LUT strength" value={Math.round(clean.lutStrength * 100)} neutral={100} min={0} max={100} unit="%" onChange={(v) => set({lutStrength: v / 100})} />
+			) : null}
+			<div className="row">
+				<button className="small" onClick={() => input.current?.click()} title="A 3D LUT exported from DaVinci Resolve, Premiere, Photoshop… (.cube)">
+					Add a .cube…
+				</button>
+				<input
+					ref={input}
+					type="file"
+					accept=".cube"
+					hidden
+					onChange={(e) => {
+						if (e.target.files?.[0]) upload(e.target.files[0]);
+						e.target.value = '';
+					}}
+				/>
+			</div>
+			{message ? <p className="small muted">{message}</p> : null}
+			{key === null ? (
+				<p className="muted small">
+					Computed once from your video, then played in the preview and the export: real noise reduction, sharpness and LUTs. Your filmed
+					file is never changed.
+				</p>
+			) : ready ? (
+				<p className="small muted">Cleaned video ready for these settings: the preview and the export play it.</p>
+			) : (
+				<div className="note warn">
+					<span className="small">
+						Not computed for these settings yet: the preview shows the video as filmed. Compute it now (GPU encoder, about a third of the video's
+						length), or let the export do it.
+					</span>
+					<JobsPanel standalone startType="preview" />
+				</div>
+			)}
+		</fieldset>
 	);
 };
 
@@ -529,7 +614,7 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 				<label className="check" title="The video as filmed on the left of the preview, graded on the right">
 					<input type="checkbox" checked={overlays.compare != null} onChange={(e) => editor.set({overlays: {...overlays, compare: e.target.checked ? 0.5 : null}})} /> Before / after
 				</label>
-				<button className="small" onClick={() => onChange({...DEFAULT_GRADE, skinProtect: 0, faceLight: 0, background: {...NEUTRAL_BACKGROUND, on: false}})} title="Removes the correction, the look, the brightness, the face light and the background treatment">
+				<button className="small" onClick={() => onChange({...DEFAULT_GRADE, skinProtect: 0, faceLight: 0, background: {...NEUTRAL_BACKGROUND, on: false}, clean: NO_CLEAN})} title="Removes the correction, the look, the brightness, the face light and the background treatment">
 					Reset all
 				</button>
 			</div>
@@ -643,6 +728,8 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 				))}
 				{backgroundActive(grade) ? <BackgroundCutoutStatus /> : <p className="muted small">Darker, calmer or blurred behind you, you stay as filmed: it uses the speaker cutout.</p>}
 			</fieldset>
+
+			<CleanSection grade={grade} onChange={onChange} />
 
 			<ResetSlider label="Brightness (mid tones)" value={Math.round(grade.brightness * 100)} neutral={0} min={-50} max={50} onChange={(v) => onChange({...grade, brightness: Math.max(-0.5, Math.min(0.5, v / 100))})} />
 

@@ -177,6 +177,7 @@ def video_state(slug: str) -> dict:
             "subscribe": f"{APP_DIR_NAME}/cache/subscribe.webm" if (cache / "subscribe.webm").exists() else None,
             # Speaker cutouts (rush time ranges) for bg pictures.
             "mattes": [m for m in (read_json(cache / "matte" / "index.json") or []) if (video / m["file"]).exists()],
+            "clean": [c for c in (read_json(cache / "clean" / "index.json") or []) if (video / c["file"]).exists()],
         },
         "notes": (video / "assets" / "notes.md").read_text(encoding="utf-8", errors="replace")
         if (video / "assets" / "notes.md").exists() else None,

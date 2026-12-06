@@ -8,7 +8,7 @@ import {basename, join, resolve} from 'node:path';
 import {bundle} from '@remotion/bundler';
 import {renderMedia, renderStill, selectComposition} from '@remotion/renderer';
 import type {Edl} from '../src/edl/types';
-import {ThemeSchema, resolveTheme} from '../src/model/theme';
+import {ThemeSchema, cleanKey, resolveTheme} from '../src/model/theme';
 
 const args = new Map<string, string>();
 const argv = process.argv.slice(2);
@@ -99,6 +99,14 @@ const renderAll = async () => {
 		}),
 	});
 
+	// The cleaned video of the grade, when it is computed for the current settings.
+	const rushFile = ((): string | null => {
+		const key = cleanKey(theme.grade?.clean);
+		const index = join(videoDir, 'data/cache/clean/index.json');
+		if (!key || !existsSync(index)) return null;
+		const found = (JSON.parse(readFileSync(index, 'utf-8')) as {file: string; key: string}[]).find((c) => c.key === key);
+		return found && existsSync(join(videoDir, found.file)) ? found.file : null;
+	})();
 	const audio = JSON.parse(readFileSync(join(videoDir, 'data/render/audio.json'), 'utf-8'));
 	const subscribe = existsSync(join(videoDir, 'data/cache/subscribe.webm')) ? 'data/cache/subscribe.webm' : null;
 	const inputProps = {
@@ -107,9 +115,12 @@ const renderAll = async () => {
 		media: {videoBase: need('video-base'), libraryBase: need('library-base')},
 		audio: {mode: 'export', voice: audio.voice, music: audio.music, sfxGains: audio.sfxGains},
 		subscribeFile: subscribe,
-		mattes: existsSync(join(videoDir, 'data/cache/matte/index.json'))
-			? JSON.parse(readFileSync(join(videoDir, 'data/cache/matte/index.json'), 'utf-8'))
-			: [],
+		// The cutouts computed from the video being played (see app/src/ui/prepared.ts).
+		mattes: (existsSync(join(videoDir, 'data/cache/matte/index.json'))
+			? (JSON.parse(readFileSync(join(videoDir, 'data/cache/matte/index.json'), 'utf-8')) as {clean?: string}[])
+			: []
+		).filter((m) => (m.clean ?? null) === (rushFile ? cleanKey(theme.grade?.clean) : null)),
+		rushFile,
 		// Face track of the import, for the face light of the grade.
 		face: existsSync(join(videoDir, 'data/analysis.json'))
 			? (JSON.parse(readFileSync(join(videoDir, 'data/analysis.json'), 'utf-8')).face ?? null)

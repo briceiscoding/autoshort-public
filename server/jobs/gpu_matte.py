@@ -7,10 +7,13 @@
   drawn over the rush: the speaker stays the rush itself, at full quality). Indexed with "kind": "background".
 
 VP9 with alpha, played by the browser in the preview and by Remotion at export, indexed in data/cache/matte/index.json
-as rush times. Ranges already covered by an existing matte of the same kind are not computed again. The rush is only read.
+as rush times. With a cleaned video ready (clean_rush.py), the pixels come from it (entries tagged "clean": its key), so
+what is drawn from a matte matches the cleaned video. Ranges already covered by an existing matte of the same kind and
+source are not computed again. The rush is only read.
 
 Usage: python gpu_matte.py <project_dir> [<theme.json>]
 """
+import hashlib
 import json
 import subprocess
 import sys
@@ -21,6 +24,7 @@ import numpy as np
 import torch
 
 from accel import require_accelerator, torch_device
+from clean_rush import clean_key, grade_of
 from common import app_dir, progress, read_json, result, write_json
 
 REPO = Path(__file__).resolve().parents[2]
@@ -38,20 +42,6 @@ def behind_events(plan: dict) -> list[dict]:
     """What the speaker passes in front of: bg cut-ins, concepts and logos marked behind."""
     return ([c for c in plan.get("cutIns", []) if c.get("mode") == "bg"]
             + [e for kind in ("concepts", "logos") for e in plan.get(kind, []) if e.get("behind")])
-
-
-def deep_merge(base, override):
-    if not isinstance(base, dict) or not isinstance(override, dict):
-        return base if override is None else override
-    out = dict(base)
-    for key, value in override.items():
-        out[key] = deep_merge(out.get(key), value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
-    return out
-
-
-def grade_of(plan: dict, theme: dict) -> dict:
-    """The video's grade: the theme's, with the plan's own (themeOverrides.grade) merged in, like resolveTheme."""
-    return deep_merge(theme.get("grade") or {}, (plan.get("themeOverrides") or {}).get("grade") or {})
 
 
 def background_active(grade: dict) -> bool:
@@ -81,8 +71,18 @@ def merge(spans: list[tuple[float, float]], duration: float) -> list[tuple[float
     return [(round(a, 3), round(b, 3)) for a, b in merged]
 
 
-def covered(index: list[dict], a: float, b: float, kind: str | None = None) -> bool:
-    return any(m.get("kind") == kind and m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3 for m in index)
+def covered(index: list[dict], a: float, b: float, kind: str | None = None, clean: str | None = None) -> bool:
+    return any(m.get("kind") == kind and m.get("clean") == clean and m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3
+               for m in index)
+
+
+def clean_source(video: Path, plan: dict, theme: dict) -> tuple[str | None, Path | None]:
+    """(key, file) of the cleaned video of the current settings when it is computed, else (None, None)."""
+    key = clean_key(grade_of(plan, theme).get("clean"))
+    folder = app_dir(video) / "cache" / "clean"
+    entry = next((e for e in read_json(folder / "index.json") or [] if e.get("key") == key), None) if key else None
+    file = video / entry["file"] if entry else None
+    return (key, file) if file and file.exists() else (None, None)
 
 
 def load_model() -> MattingNetwork:
@@ -165,29 +165,38 @@ def main() -> None:
     folder = app / "cache" / "matte"
     folder.mkdir(parents=True, exist_ok=True)
     index = [m for m in (read_json(folder / "index.json") or []) if (folder / Path(m["file"]).name).exists()]
-    theme = read_json(Path(sys.argv[2])) if len(sys.argv) > 2 else {}
-    todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b)]
-    if background_active(grade_of(plan, theme or {})):
-        todo += [(a, b, "background") for a, b in background_ranges(plan, probe["duration"]) if not covered(index, a, b, "background")]
+    # Cutouts of a cleaned video that no longer exists (clean_rush.py keeps its last results only) are deleted.
+    kept = {e.get("key") for e in read_json(app / "cache" / "clean" / "index.json") or []}
+    for m in [m for m in index if m.get("clean") and m["clean"] not in kept]:
+        (folder / Path(m["file"]).name).unlink(missing_ok=True)
+    index = [m for m in index if not m.get("clean") or m["clean"] in kept]
+    theme = (read_json(Path(sys.argv[2])) if len(sys.argv) > 2 else None) or {}
+    clean, cleaned = clean_source(video, plan, theme)
+    todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b, None, clean)]
+    if background_active(grade_of(plan, theme)):
+        todo += [(a, b, "background") for a, b in background_ranges(plan, probe["duration"])
+                 if not covered(index, a, b, "background", clean)]
     if not todo:
         print("every cutout needed is already computed")
         write_json(folder / "index.json", index)
         return
     require_accelerator("the matting")
     model = load_model()
-    rush = video / probe["rush"]
+    rush = cleaned or video / probe["rush"]
     total = sum(b - a for a, b, _ in todo)
     elapsed = 0.0
     for a, b, kind in todo:
-        out = folder / f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}.webm"
+        tag = f"_{hashlib.sha1(clean.encode()).hexdigest()[:6]}" if clean else ""
+        out = folder / f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}{tag}.webm"
         what = "background" if kind else "speaker"
         print(f"matting ({what}) {a:.2f}-{b:.2f} s -> {out.name}", flush=True)
         matte_range(model, rush, probe, a, b, out,
                     lambda f, a=a, b=b, base=elapsed, what=what: progress((base + f * (b - a)) / total, f"{what} cutout {a:.1f}-{b:.1f} s"),
                     max_height(plan, probe), invert=kind == "background")
         elapsed += b - a
-        index = [m for m in index if not (m.get("kind") == kind and a <= m["start"] and m["end"] <= b)]
-        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, **({"kind": kind} if kind else {})})
+        index = [m for m in index if not (m.get("kind") == kind and m.get("clean") == clean and a <= m["start"] and m["end"] <= b)]
+        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, **({"kind": kind} if kind else {}),
+                      **({"clean": clean} if clean else {})})
         write_json(folder / "index.json", sorted(index, key=lambda m: m["start"]))
     result("mattes", len(index))
 

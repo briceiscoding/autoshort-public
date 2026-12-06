@@ -203,6 +203,20 @@ def library_sfx():
     return store.list_files(load_config().library_root / "sfx")
 
 
+@app.get("/api/library/luts")
+def library_luts():
+    return brand_library.list_luts()
+
+
+@app.put("/api/library/luts/{name}")
+async def upload_lut(name: str, request: Request):
+    """Add a .cube LUT to library/luts (raw body), for the cleaned video of the Colour tab."""
+    try:
+        return {"file": brand_library.save_lut(name, await request.body())}
+    except brand_library.LibraryError as err:
+        fail(err)
+
+
 @app.get("/api/library/fonts")
 def library_fonts():
     return brand_library.list_fonts()

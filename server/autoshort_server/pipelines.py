@@ -146,6 +146,9 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     behind = (any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
               or any(e.get("behind") for kind in ("concepts", "logos") for e in plan.get(kind, [])))
     background = background_active(plan, theme_file(video))
+    if clean_active(plan, theme_file(video)):
+        steps.append(Step("Cleaned video: noise reduction, sharpness, LUT (ffmpeg, NVENC)",
+                          app_py("clean_rush.py", str(video), str(theme_file(video)), str(cfg.library_root)), weight=6))
     if behind or background:
         steps.append(Step("Speaker cutout (Robust Video Matting)" if background else
                           "Speaker cutout for what is behind the head (Robust Video Matting)",
@@ -153,13 +156,24 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     return steps
 
 
-def background_active(plan: dict, theme: Path) -> bool:
-    """The colour grade treats the background (same rule as background_active in jobs/gpu_matte.py, and the video's
-    own grade merged into the theme's like resolveTheme)."""
+def video_grade(plan: dict, theme: Path) -> dict:
+    """The video's grade: its own (themeOverrides.grade) merged into the theme's, like resolveTheme."""
     grade = dict((read_json(theme) or {}).get("grade") or {})
     own = (plan.get("themeOverrides") or {}).get("grade") or {}
     grade.update({k: ({**(grade.get(k) or {}), **v} if isinstance(v, dict) else v) for k, v in own.items()})
-    b = grade.get("background") or {}
+    return grade
+
+
+def clean_active(plan: dict, theme: Path) -> bool:
+    """A cleaned video is asked (same rule as clean_key in jobs/clean_rush.py and cleanKey in the app)."""
+    c = video_grade(plan, theme).get("clean") or {}
+    lut = bool(c.get("lut")) and (c.get("lutStrength") or 0) > 0.001
+    return bool(c.get("on")) and ((c.get("denoise") or 0) > 0.001 or (c.get("sharpen") or 0) > 0.001 or lut)
+
+
+def background_active(plan: dict, theme: Path) -> bool:
+    """The colour grade treats the background (same rule as background_active in jobs/gpu_matte.py)."""
+    b = video_grade(plan, theme).get("background") or {}
     return bool(b.get("on")) and any(abs(b.get(k) or 0) > 0.001 for k in ("darken", "desaturate", "temperature", "blur"))
 
 

@@ -95,6 +95,18 @@ export const GradeBackgroundSchema = z
 	})
 	.strict();
 
+// Cleaned video, computed by a job (server/jobs/clean_rush.py) and then played instead of the rush: noise reduction,
+// sharpness, a .cube LUT of the library (luts/x.cube) mixed by lutStrength. The rush itself is never changed.
+export const GradeCleanSchema = z
+	.object({
+		on: z.boolean(),
+		denoise: z.number().min(0).max(1),
+		sharpen: z.number().min(0).max(1),
+		lut: z.string().optional(),
+		lutStrength: z.number().min(0).max(1),
+	})
+	.strict();
+
 // Grade: correction, then a preset look mixed by intensity (0..1), then a brightness (-0.5..0.5, black and white
 // kept). lookOn / vignetteOn: false switches that effect off and keeps its settings (absent = on).
 export const GradeSchema = z
@@ -110,12 +122,22 @@ export const GradeSchema = z
 		// Soft light that follows the face (0..1), from the face track of the import.
 		faceLight: z.number().min(0).max(1).optional(),
 		background: GradeBackgroundSchema.optional(),
+		clean: GradeCleanSchema.optional(),
 	})
 	.strict();
 
 export type Grade = z.infer<typeof GradeSchema>;
 export type GradeCorrection = z.infer<typeof GradeCorrectionSchema>;
 export type GradeBackground = z.infer<typeof GradeBackgroundSchema>;
+export type GradeClean = z.infer<typeof GradeCleanSchema>;
+
+// Identity of a cleaned video: the same string in server/jobs/clean_rush.py (clean_key). null: nothing to compute.
+export const cleanKey = (clean?: GradeClean | null): string | null => {
+	if (!clean?.on) return null;
+	const lut = clean.lut && clean.lutStrength > 0.001 ? clean.lut : '';
+	if (clean.denoise <= 0.001 && clean.sharpen <= 0.001 && !lut) return null;
+	return `denoise=${clean.denoise.toFixed(2)};sharpen=${clean.sharpen.toFixed(2)};lut=${lut};lutStrength=${(lut ? clean.lutStrength : 0).toFixed(2)}`;
+};
 
 export const ThemeSchema = z
 	.object({

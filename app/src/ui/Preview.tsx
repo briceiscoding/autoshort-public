@@ -7,6 +7,7 @@ import {bgRect, subscribeRect, captionRect, conceptRect, fullRect, logoRect, scr
 import {Main, peakAudioTags, type MainProps} from '../composition/Main';
 import {round3} from '../edl/time';
 import type {CutIn, Logo, Plan} from '../model/plan';
+import {activeClean, activeMattes} from './prepared';
 import {player, useDerived} from './context';
 import {editor, useEditor} from './editorStore';
 import {setConceptStyle, setVideoStyle, updateEvent} from './ops';
@@ -80,12 +81,13 @@ export const Preview: React.FC = () => {
 			media: {videoBase: `/media/${encodeURIComponent(slug)}`, libraryBase: '/library'},
 			audio: {mode: 'preview'},
 			subscribeFile: video.prepared.subscribe,
-			mattes: video.prepared.mattes,
+			mattes: activeMattes(video.prepared, theme.grade),
+			rushFile: activeClean(video.prepared, theme.grade)?.file ?? null,
 			face: analysis?.face ?? null,
 			overlays: {safeZone: overlays.safeZone, face: overlays.face, analysis, compare: overlays.compare},
 			muted,
 		}),
-		[edl, theme, slug, video.prepared.subscribe, video.prepared.mattes, overlays, analysis, muted],
+		[edl, theme, slug, video.prepared.subscribe, video.prepared.mattes, video.prepared.clean, overlays, analysis, muted],
 	);
 
 	const durationInFrames = Math.max(1, Math.round(edl.durationAfter * edl.fps));

@@ -172,3 +172,36 @@ const GradeSchemaParse = (grade: unknown): boolean => {
 	const theme = resolveTheme(defaultTheme, {grade});
 	return theme.grade !== undefined;
 };
+
+describe('cleaned video (phase 3)', () => {
+	it('names its settings like the job (server/tests/test_clean_rush.py)', async () => {
+		const {cleanKey} = await import('../src/model/theme');
+		expect(cleanKey({on: true, denoise: 0.5, sharpen: 0.29, lut: 'luts/teal-orange.cube', lutStrength: 0.7})).toBe(
+			'denoise=0.50;sharpen=0.29;lut=luts/teal-orange.cube;lutStrength=0.70',
+		);
+		expect(cleanKey({on: true, denoise: 0.2, sharpen: 0, lut: 'luts/x.cube', lutStrength: 0})).toBe('denoise=0.20;sharpen=0.00;lut=;lutStrength=0.00');
+		expect(cleanKey({on: false, denoise: 1, sharpen: 1, lutStrength: 1})).toBeNull();
+		expect(cleanKey({on: true, denoise: 0, sharpen: 0, lutStrength: 1})).toBeNull();
+		expect(cleanKey(undefined)).toBeNull();
+	});
+
+	it('plays the cleaned video of the current settings and the cutouts made from it', async () => {
+		const {activeClean, activeMattes} = await import('../src/ui/prepared');
+		const clean = {on: true, denoise: 0.5, sharpen: 0, lutStrength: 1};
+		const key = 'denoise=0.50;sharpen=0.00;lut=;lutStrength=0.00';
+		const prepared = {
+			clean: [{file: 'data/cache/clean/a.mp4', key}],
+			mattes: [
+				{file: 'raw.webm', start: 0, end: 5},
+				{file: 'cleaned.webm', start: 0, end: 5, clean: key},
+			],
+		};
+		const grade = {...DEFAULT_GRADE, clean};
+		expect(activeClean(prepared, grade)?.file).toBe('data/cache/clean/a.mp4');
+		expect(activeMattes(prepared, grade).map((m) => m.file)).toEqual(['cleaned.webm']);
+		// Other settings: not computed yet, the rush and its own cutouts.
+		const other = {...DEFAULT_GRADE, clean: {...clean, denoise: 0.8}};
+		expect(activeClean(prepared, other)).toBeNull();
+		expect(activeMattes(prepared, other).map((m) => m.file)).toEqual(['raw.webm']);
+	});
+});

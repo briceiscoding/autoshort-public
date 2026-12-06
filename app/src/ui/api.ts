@@ -26,7 +26,7 @@ export type VideoState = {
 	files: {assets: string[]; rush: string[]; exports: string[]; diagrams: string[]};
 	// Absolute path of the project folder (projects/<slug>).
 	folder: string;
-	prepared: {subscribe: string | null; mattes: {file: string; start: number; end: number; kind?: 'background'}[]};
+	prepared: {subscribe: string | null; mattes: {file: string; start: number; end: number; kind?: 'background'; clean?: string}[]; clean?: {file: string; key: string}[]};
 	notes: string | null;
 	// What produced the waiting draft: the author's feedback, or null for a proposal from scratch.
 	draftRequest: {feedback: string | null; at: number} | null;
@@ -152,6 +152,8 @@ export const api = {
 	testClaude: () => request<{ok: boolean; message: string}>('/api/settings/claude/test', {method: 'POST'}),
 	discardDraft: (slug: string) => request(`/api/videos/${encodeURIComponent(slug)}/draft`, {method: 'DELETE'}),
 	sfx: () => request<string[]>('/api/library/sfx'),
+	luts: () => request<string[]>('/api/library/luts'),
+	uploadLut: (file: File) => uploadRaw(`/api/library/luts/${encodeURIComponent(file.name)}`, file),
 	fonts: () => request<string[]>('/api/library/fonts'),
 	uploadFont: async (file: File) => {
 		const res = await fetch(`/api/library/fonts/${encodeURIComponent(file.name)}`, {method: 'PUT', body: file});

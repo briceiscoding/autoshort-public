@@ -65,10 +65,17 @@ def main() -> None:
     graph.write_text(filter_graph(segments), encoding="utf-8")
     total = sum(b - a for a, b in segments)
     progress(0.05, f"{len(segments)} segments, {total:.1f} s out of {plan['source']['duration']:.1f} s")
-    run_ffmpeg(["-i", str(rush), "-filter_complex_script", str(graph), "-map", "[v]", "-map", "[a]",
-                "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
-                "-fps_mode", "cfr", "-r", str(plan["source"]["fps"]),
-                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(final)])
+    encode = ["-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+              "-fps_mode", "cfr", "-r", str(plan["source"]["fps"]),
+              "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(final)]
+    try:
+        # ffmpeg 7+: "-/option file" reads the option's value from a file (-filter_complex_script is gone in 8+).
+        run_ffmpeg(["-i", str(rush), "-/filter_complex", str(graph), *encode])
+    except RuntimeError as e:
+        if "/filter_complex" not in str(e):
+            raise
+        # ffmpeg 6 and older do not know "-/": their own option for a graph in a file.
+        run_ffmpeg(["-i", str(rush), "-filter_complex_script", str(graph), *encode])
     progress(0.9, "loudness")
     integrated, peak = loudness(final)
     analysis = read_json(app / "analysis.json") or {"schemaVersion": 1}

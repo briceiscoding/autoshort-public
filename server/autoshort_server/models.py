@@ -60,6 +60,8 @@ class Concept(Timed):
     text: str = Field(min_length=1)
     # Text style of this concept only (partial, checked by schema/plan.schema.json).
     style: Optional[dict] = None
+    # Behind the head: drawn under the speaker cutout (Robust Video Matting), the speaker passes in front.
+    behind: Optional[bool] = None
 
 
 class Logo(Timed):
@@ -72,6 +74,7 @@ class Logo(Timed):
     enter: Optional[Literal["pop", "top", "bottom", "left", "right"]] = None
     shake: Optional[float] = None
     rotate: Optional[float] = Field(default=None, ge=-360, le=360)
+    behind: Optional[bool] = None
 
 
 class CutIn(Timed):

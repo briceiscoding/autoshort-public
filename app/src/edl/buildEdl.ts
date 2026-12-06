@@ -100,6 +100,7 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 		end: round3(at(c.end) + theme.concepts.fadeS),
 		typing: round3(c.text.length * theme.concepts.letterS),
 		style: c.style ? {...theme.textStyles.concept, ...c.style} : theme.textStyles.concept,
+		...(c.behind ? {behind: true} : {}),
 	}));
 
 	const logos = plan.logos.map((l) => {
@@ -117,6 +118,7 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 			sourceWidth: asset?.width,
 			sourceHeight: asset?.height,
 			process: l.process ?? null,
+			...(l.behind ? {behind: true} : {}),
 			...(l.enter !== undefined ? {enter: l.enter} : {}),
 			...(l.shake !== undefined ? {shake: l.shake} : {}),
 			...(l.rotate ? {rotate: l.rotate} : {}),

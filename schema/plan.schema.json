@@ -457,6 +457,9 @@
               }
             },
             "additionalProperties": false
+          },
+          "behind": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -537,6 +540,9 @@
             "type": "number",
             "minimum": -360,
             "maximum": 360
+          },
+          "behind": {
+            "type": "boolean"
           }
         },
         "required": [

@@ -68,21 +68,23 @@ export const CutInLayer: React.FC<{asset: EdlAsset}> = ({asset}) => {
 		const fade = enter ? 1 : interpolate(time, [0, 0.25], [0, 1], {...clamp, easing: easeOut});
 		const exit = interpolate(time, [total - 0.2, total], [1, 0], clamp);
 		const rect = bgRect(asset, theme);
+		const style: React.CSSProperties = {
+			...frameCss(asset.frame),
+			display: 'block',
+			position: 'absolute',
+			width: rect.w,
+			// A video gets the height of its shape (an image keeps its own ratio).
+			height: asset.video && asset.aspect ? rect.h : undefined,
+			maxWidth: 'none',
+			objectFit: 'cover',
+			left: rect.x,
+			top: asset.y ?? bgDefaults(theme).centerY,
+			transform: `translateY(calc(-50% + ${(1 - fade) * 40}px))${asset.rotate ? ` rotate(${asset.rotate}deg)` : ''}`,
+			opacity: fade * exit,
+		};
 		return (
 			<AbsoluteFill style={enterMotion(enter, time, {x: rect.x + rect.w / 2, y: rect.y + rect.h / 2}, size)}>
-				<Img
-					src={src}
-					style={{
-						...frameCss(asset.frame),
-						display: 'block',
-						position: 'absolute',
-						width: rect.w,
-						left: rect.x,
-						top: asset.y ?? bgDefaults(theme).centerY,
-						transform: `translateY(calc(-50% + ${(1 - fade) * 40}px))${asset.rotate ? ` rotate(${asset.rotate}deg)` : ''}`,
-						opacity: fade * exit,
-					}}
-				/>
+				{asset.video ? <OffthreadVideo src={src} muted trimBefore={trimFrames} style={style} /> : <Img src={src} style={style} />}
 			</AbsoluteFill>
 		);
 	}

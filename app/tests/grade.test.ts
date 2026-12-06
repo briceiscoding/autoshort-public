@@ -103,3 +103,17 @@ describe('correction', () => {
 		expect(gradeActive({...DEFAULT_GRADE, correction: {...NEUTRAL_CORRECTION, exposure: 0.2, on: false}})).toBe(false);
 	});
 });
+
+describe('behind the head', () => {
+	it('merges what is behind the head into ranges for the speaker cutout', async () => {
+		const {behindRanges} = await import('../src/composition/Main');
+		const base = {segments: [], assets: [], logos: [], concepts: []} as unknown as Parameters<typeof behindRanges>[0];
+		const edl = {
+			...base,
+			assets: [{id: 'a', mode: 'bg', start: 1, end: 3}, {id: 'b', mode: 'screen', start: 10, end: 12}],
+			logos: [{id: 'l', behind: true, start: 2.5, end: 4}],
+			concepts: [{id: 'c', behind: true, start: 6, end: 7}, {id: 'd', start: 8, end: 9}],
+		} as unknown as Parameters<typeof behindRanges>[0];
+		expect(behindRanges(edl)).toEqual([{start: 1, end: 4}, {start: 6, end: 7}]);
+	});
+});

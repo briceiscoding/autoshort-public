@@ -142,9 +142,12 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     plan = read_json(video / APP_DIR_NAME / "plan.json") or {}
     if any(l.get("process") == "rembg" for l in plan.get("logos", [])):
         steps.append(Step("Background removal (rembg)", gpu_py(JOBS_DIR / "gpu_rembg.py", str(video))))
-    if any(c.get("mode") == "bg" for c in plan.get("cutIns", [])):
-        steps.append(Step("Speaker cutout for bg pictures (Robust Video Matting)", gpu_py(JOBS_DIR / "gpu_matte.py", str(video)),
-                          weight=4))
+    # Same rule as behind_events in jobs/gpu_matte.py (not imported: it loads torch).
+    behind = (any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
+              or any(e.get("behind") for kind in ("concepts", "logos") for e in plan.get(kind, [])))
+    if behind:
+        steps.append(Step("Speaker cutout for what is behind the head (Robust Video Matting)",
+                          gpu_py(JOBS_DIR / "gpu_matte.py", str(video)), weight=4))
     return steps
 
 

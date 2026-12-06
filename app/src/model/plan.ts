@@ -86,6 +86,8 @@ export const ConceptSchema = z
 		text: z.string().min(1),
 		// Look of this concept only, over the concept text style of the video (font, size, position...).
 		style: TextStylePatchSchema.optional(),
+		// Behind the head: drawn under the speaker cutout (Robust Video Matting), the speaker passes in front of it.
+		behind: z.boolean().optional(),
 	})
 	.strict();
 
@@ -106,6 +108,8 @@ export const LogoSchema = z
 		shake: z.number().min(0).optional(),
 		// Rotation in degrees (clockwise), around the logo's centre.
 		rotate: z.number().min(-360).max(360).optional(),
+		// Behind the head, like a concept.
+		behind: z.boolean().optional(),
 	})
 	.strict();
 

@@ -219,7 +219,10 @@ export const HELP_SECTIONS: Section[] = [
 				<ul>
 					<li><B>screen</B> : une carte qui flotte sur ta vidéo floutée (idéal pour une capture ou une image paysage).</li>
 					<li><B>full</B> : plein écran (pour une image ou vidéo de la même forme que la vidéo : 9:16 pour un short, 16:9 pour une vidéo YouTube).</li>
-					<li><B>bg</B> : derrière ta tête, tu restes devant (l'app te détoure ; lance « Prepare media » dans Jobs si besoin).</li>
+					<li>
+						<B>bg</B> (ou la case <B>Behind my head</B>) : l'image ou la vidéo passe derrière ta tête, tu restes devant (l'app te détoure ; lance
+						« Prepare media » si besoin). Glisse-la dans l'aperçu pour la placer, tire son coin pour la taille.
+					</li>
 				</ul>
 				<p>
 					<B>Placement automatique</B> : nomme un fichier <code>mode__mot</code> pour qu'il apparaisse quand tu dis ce mot : <code>screen__dashboard.png</code>,{' '}
@@ -248,6 +251,7 @@ export const HELP_SECTIONS: Section[] = [
 				<ul>
 					<li>Taille, position, <B>rotation</B>, <B>entrée</B> (pop ou depuis un bord) et <B>tremblement</B> dans l'Inspector.</li>
 					<li><B>Background removal</B> : retire le fond d'un logo (luma key pour un logo blanc sur noir, rembg pour le reste).</li>
+					<li><B>Behind my head</B> : le logo passe derrière toi (détourage calculé par <B>Prepare media</B> ou à l'export).</li>
 				</ul>
 			</>
 		),
@@ -263,6 +267,10 @@ export const HELP_SECTIONS: Section[] = [
 					<li>Ou <B>+ Concept</B> dans le Catalog, à la tête de lecture.</li>
 					<li>Change son texte, sa durée et son look dans l'Inspector ; son style par défaut se règle dans Styles → Concepts.</li>
 					<li>« Hide captions during concepts » (Inspector sans sélection) masque les sous-titres pendant un concept.</li>
+					<li>
+						<B>Behind my head</B> (Inspector) : le texte passe derrière toi, ta tête et ton torse restent devant. Place-le pour qu'il dépasse
+						autour de ta tête (glisse-le dans l'aperçu). Le détourage se calcule avec <B>Prepare media</B>, ou à l'export.
+					</li>
 				</ul>
 			</>
 		),

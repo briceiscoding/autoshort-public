@@ -125,6 +125,7 @@ export const Inspector: React.FC = () => {
 						<input value={c.text} onChange={(e) => apply((p) => ops.updateEvent(p, 'concept', c.id, {text: e.target.value}))} />
 					</label>
 					<TimeFields kind="concept" id={c.id} start={c.start} end={c.end} />
+					<BehindField value={Boolean(c.behind)} start={c.start} end={c.end} what="text" onChange={(behind) => apply((p) => ops.updateEvent(p, 'concept', c.id, {behind: behind || undefined}))} />
 					<ConceptStyleSection concept={c} />
 					<Delete kind="concept" id={c.id} />
 				</div>
@@ -396,6 +397,7 @@ const LogoInspector: React.FC<{logo: Logo}> = ({logo}) => {
 			<Range label="Rotation (°)" value={logo.rotate ?? 0} min={-180} max={180} step={1} onChange={(v) => set({rotate: v || undefined})} />
 			<Check label="Sound on entry" value={logo.sfx !== false} onChange={(v) => set({sfx: v ? undefined : false})} />
 			<TimeFields kind="logo" id={logo.id} start={logo.start} end={logo.end} />
+			<BehindField value={Boolean(logo.behind)} start={logo.start} end={logo.end} what="logo" onChange={(behind) => set({behind: behind || undefined})} />
 			<p className="muted small">Drag the logo on the preview to move it, its corner to resize, the round handle to turn it. Delete or Backspace removes it.</p>
 			<Delete kind="logo" id={logo.id} />
 		</div>
@@ -410,6 +412,7 @@ const CutInInspector: React.FC<{cutIn: CutIn}> = ({cutIn}) => {
 		<div className="inspector">
 			<h3>Asset cut-in <HelpLink to="images" /></h3>
 			<AssetSelect value={cutIn.asset} kinds={['image', 'video']} onChange={(a) => set({asset: a})} />
+			<Check label="Behind my head (you pass in front of it)" value={cutIn.mode === 'bg'} onChange={(v) => set({mode: v ? 'bg' : 'screen'})} />
 			<label className="field">
 				<span>Display mode</span>
 				<select value={cutIn.mode} onChange={(e) => set({mode: e.target.value as CutIn['mode']})}>
@@ -418,7 +421,7 @@ const CutInInspector: React.FC<{cutIn: CutIn}> = ({cutIn}) => {
 					<option value="bg">bg (behind the head: the speaker is cut out and stays in front)</option>
 				</select>
 			</label>
-			{cutIn.mode === 'bg' ? <BgCutoutStatus cutIn={cutIn} /> : null}
+			{cutIn.mode === 'bg' ? <BgCutoutStatus start={cutIn.start} end={cutIn.end} what={asset?.kind === 'video' ? 'video' : 'picture'} /> : null}
 			<label className="field">
 				<span>Entrance</span>
 				<select value={cutIn.enter ?? ''} onChange={(e) => set({enter: (e.target.value || undefined) as CutIn['enter']})}>
@@ -451,17 +454,26 @@ const CutInInspector: React.FC<{cutIn: CutIn}> = ({cutIn}) => {
 };
 
 // A bg picture needs the speaker cutout of its rush range (GPU job); until then the picture shows in front.
-const BgCutoutStatus: React.FC<{cutIn: CutIn}> = ({cutIn}) => {
+// Behind the head, for a text or a logo: the speaker (cut out) passes in front of it.
+const BehindField: React.FC<{value: boolean; start: number; end: number; what: string; onChange: (v: boolean) => void}> = ({value, start, end, what, onChange}) => (
+	<>
+		<Check label="Behind my head (you pass in front of it)" value={value} onChange={onChange} />
+		{value ? <BgCutoutStatus start={start} end={end} what={what} /> : null}
+	</>
+);
+
+// start / end in rush time (the plan's), like the matte index.
+const BgCutoutStatus: React.FC<{start: number; end: number; what: string}> = ({start, end, what}) => {
 	const {video} = useDerived();
-	const ready = video.prepared.mattes.some((m) => m.start <= cutIn.start + 0.01 && m.end >= cutIn.end - 0.01);
+	const ready = video.prepared.mattes.some((m) => m.start <= start + 0.01 && m.end >= end - 0.01);
 	return (
 		<div className={`note ${ready ? 'ok' : 'warn'}`}>
 			{ready ? (
-				<span className="small">Speaker cutout ready: you pass in front of the picture.</span>
+				<span className="small">Speaker cutout ready: you pass in front of the {what}.</span>
 			) : (
 				<>
 					<span className="small">
-						Speaker cutout not computed for this range yet: the picture shows in front of you. Compute it now (GPU, a few seconds per
+						Speaker cutout not computed for this range yet: the {what} shows in front of you. Compute it now (GPU, a few seconds per
 						second of video), or let the export do it.
 					</span>
 					<JobsPanel standalone startType="preview" />

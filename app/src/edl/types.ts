@@ -29,7 +29,8 @@ export type EdlCaptionBlock = {
 	words: EdlCaptionWord[];
 };
 
-export type EdlConcept = {id: string; text: string; start: number; end: number; typing: number; style: TextStyle};
+// behind: drawn under the speaker cutout (the speaker passes in front).
+export type EdlConcept = {id: string; text: string; start: number; end: number; typing: number; style: TextStyle; behind?: boolean};
 
 export type EdlLogo = {
 	id: string;
@@ -45,6 +46,7 @@ export type EdlLogo = {
 	sourceWidth?: number;
 	sourceHeight?: number;
 	process?: 'luma_key' | 'rembg' | null;
+	behind?: boolean;
 	enter?: 'pop' | 'top' | 'bottom' | 'left' | 'right';
 	shake?: number;
 	rotate?: number;

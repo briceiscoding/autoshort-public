@@ -30,10 +30,15 @@ MAX_HEIGHT = 1920  # never more than the output canvas needs (short: 1920 px hig
 BATCH = 8
 
 
+def behind_events(plan: dict) -> list[dict]:
+    """What the speaker passes in front of: bg cut-ins, concepts and logos marked behind."""
+    return ([c for c in plan.get("cutIns", []) if c.get("mode") == "bg"]
+            + [e for kind in ("concepts", "logos") for e in plan.get(kind, []) if e.get("behind")])
+
+
 def needed_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
-    """Rush ranges of the bg cut-ins (the plan is in rush time), with margins, merged."""
-    ranges = sorted((max(0.0, c["start"] - MARGIN_S), min(duration, c["end"] + MARGIN_S))
-                    for c in plan.get("cutIns", []) if c.get("mode") == "bg")
+    """Rush ranges of everything behind the head (the plan is in rush time), with margins, merged."""
+    ranges = sorted((max(0.0, e["start"] - MARGIN_S), min(duration, e["end"] + MARGIN_S)) for e in behind_events(plan))
     merged: list[list[float]] = []
     for a, b in ranges:
         if merged and a <= merged[-1][1]:

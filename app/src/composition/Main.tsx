@@ -208,19 +208,38 @@ const Overlays: React.FC<{edl: Edl; safeZone: boolean; face: boolean; analysis?:
 	);
 };
 
-// Pieces of speaker cutout over each bg picture: for every kept segment the picture spans, the matte that covers
-// that rush range, framed exactly like the rush (zoom included) so the speaker passes in front of the picture.
+// Output time ranges where something is behind the head (bg pictures and videos, texts and logos marked behind),
+// overlapping ones merged: the cutout is drawn once over them.
+export const behindRanges = (edl: Edl): {start: number; end: number}[] => {
+	const ranges = [
+		...edl.assets.filter((a) => a.mode === 'bg'),
+		...edl.logos.filter((l) => l.behind),
+		...edl.concepts.filter((c) => c.behind),
+	]
+		.map((e) => ({start: e.start, end: e.end}))
+		.sort((a, b) => a.start - b.start);
+	const merged: {start: number; end: number}[] = [];
+	for (const r of ranges) {
+		const last = merged[merged.length - 1];
+		if (last && r.start <= last.end + 0.001) last.end = Math.max(last.end, r.end);
+		else merged.push({...r});
+	}
+	return merged;
+};
+
+// Pieces of speaker cutout over what is behind the head: for every kept segment a range spans, the matte that covers
+// that rush range, framed exactly like the rush (zoom included) so the speaker passes in front.
 const cutoutPieces = (edl: Edl, mattes: MatteClip[]) => {
 	const pieces: {key: string; from: number; to: number; segment: EdlSegment; matte: MatteClip; offset: number}[] = [];
-	for (const asset of edl.assets.filter((a) => a.mode === 'bg')) {
+	for (const range of behindRanges(edl)) {
 		for (const segment of edl.segments) {
-			const from = Math.max(asset.start, segment.outStart);
-			const to = Math.min(asset.end, segment.outEnd);
+			const from = Math.max(range.start, segment.outStart);
+			const to = Math.min(range.end, segment.outEnd);
 			if (to - from <= 0.001) continue;
 			const rushFrom = segment.srcStart + (from - segment.outStart);
 			const rushTo = segment.srcStart + (to - segment.outStart);
 			const matte = mattes.find((m) => m.start <= rushFrom + 0.01 && m.end >= rushTo - 0.01);
-			if (matte) pieces.push({key: `${asset.id}-${segment.id}`, from, to, segment, matte, offset: rushFrom - matte.start});
+			if (matte) pieces.push({key: `${range.start}-${segment.id}`, from, to, segment, matte, offset: rushFrom - matte.start});
 		}
 	}
 	return pieces;
@@ -257,6 +276,22 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 				</Sequence>
 			))}
 
+			{/* Texts and logos behind the head: under the speaker cutout. */}
+			{edl.logos
+				.filter((logo) => logo.behind)
+				.map((logo) => (
+					<Sequence key={logo.id} {...span(logo.start, logo.end)}>
+						<Logo logo={logo} />
+					</Sequence>
+				))}
+			{edl.concepts
+				.filter((concept) => concept.behind)
+				.map((concept) => (
+					<Sequence key={concept.id} {...span(concept.start, concept.end)}>
+						<Concept text={concept.text} duration={concept.end - concept.start} style={concept.style} />
+					</Sequence>
+				))}
+
 			{cutoutPieces(edl, mattes ?? []).map((piece) => (
 				<Sequence key={piece.key} {...span(piece.from, piece.to)} premountFor={Math.round(fps * 0.5)}>
 					<SegmentVideo segment={piece.segment} src={video(piece.matte.file)} crop={edl.crop} muted srcOffset={piece.offset} transparent />
@@ -275,13 +310,15 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 				</Sequence>
 			))}
 
-			{edl.logos.map((logo) => (
-				<Sequence key={logo.id} {...span(logo.start, logo.end)}>
-					<Logo logo={logo} />
-				</Sequence>
-			))}
+			{edl.logos
+				.filter((logo) => !logo.behind)
+				.map((logo) => (
+					<Sequence key={logo.id} {...span(logo.start, logo.end)}>
+						<Logo logo={logo} />
+					</Sequence>
+				))}
 
-			{edl.concepts.map((concept) => (
+			{edl.concepts.filter((concept) => !concept.behind).map((concept) => (
 				<Sequence key={concept.id} {...span(concept.start, concept.end)}>
 					<Concept text={concept.text} duration={concept.end - concept.start} style={concept.style} />
 				</Sequence>

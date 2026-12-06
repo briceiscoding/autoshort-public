@@ -77,3 +77,14 @@ def test_cut_choice_given_then_kept_per_video():
     raw_plan = {"themeOverrides": {"editing": {"autoCuts": True}}}
     assert cut_choice(raw_plan, theme) is True
     assert cut_choice(raw_plan, theme, "edited") is False
+
+
+def test_caption_limits_follow_the_caption_size():
+    from common import caption_limits
+    theme = {"captions": {"minWords": 1, "maxWords": 3, "maxLineChars": 18, "baseSize": 66},
+             "textStyles": {"caption": {"size": 50}}}
+    assert caption_limits(theme) == (4, 24)  # same numbers as captionLimits in app/tests/grade.test.ts
+    theme["textStyles"]["caption"]["size"] = 99
+    assert caption_limits(theme) == (2, 12)
+    del theme["captions"]["baseSize"]
+    assert caption_limits(theme) == (3, 18)

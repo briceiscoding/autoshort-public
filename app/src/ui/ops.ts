@@ -3,7 +3,7 @@
 import {keptSegments, outputToRush, round3} from '../edl/time';
 import type {Edl} from '../edl/types';
 import type {Concept, CutIn, Diagram, DiagramElement, Logo, Plan, SfxEvent, Span, Word} from '../model/plan';
-import type {FrameStyleKind, FrameStylePatch, TextStyleKind, TextStylePatch} from '../model/theme';
+import type {FrameStyleKind, FrameStylePatch, TextStyleKind, TextStylePatch, Theme} from '../model/theme';
 
 export type EventKind = 'concept' | 'logo' | 'cutIn' | 'gauge' | 'diagram' | 'sfx';
 
@@ -290,6 +290,15 @@ export const autoBlocks = (words: Word[], maxWords = 4, maxChars = 30): Word[] =
 		out.push({...w, blockStart: start || undefined});
 	});
 	return out;
+};
+
+/* ---------------- colour grade ---------------- */
+
+// Colour grade of this video only (themeOverrides.grade, replaced whole); undefined = back to the default grade.
+export const setVideoGrade = (plan: Plan, grade: NonNullable<Theme['grade']> | undefined): Plan => {
+	const {grade: _old, ...rest} = plan.themeOverrides ?? {};
+	const themeOverrides = grade ? {...rest, grade} : rest;
+	return {...plan, themeOverrides: Object.keys(themeOverrides).length ? themeOverrides : undefined};
 };
 
 /* ---------------- text styles ---------------- */

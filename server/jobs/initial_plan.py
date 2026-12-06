@@ -25,7 +25,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from common import project_format, app_dir, progress, read_json, write_json
+from common import caption_limits, project_format, app_dir, progress, read_json, write_json
 from merge_analysis import merge
 
 SILENCE_S = 0.4
@@ -383,7 +383,7 @@ def main() -> None:
         progress(0.3, "segments (no cut: the rush is already edited)")
         spans = sentence_spans(words, probe["duration"])
     spoken = [w for w in words if kept(spans, w["start"])]
-    auto_blocks(spoken, theme["captions"]["maxWords"], theme["captions"]["maxLineChars"])
+    auto_blocks(spoken, *caption_limits(theme))
     progress(0.6, "assets")
     catalog = [] if rough else read_json(cache / "assets.json") or []
     w, h = probe["width"], probe["height"]

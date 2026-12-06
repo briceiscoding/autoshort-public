@@ -143,7 +143,10 @@ export const HELP_SECTIONS: Section[] = [
 						<B>Mot du CTA</B> (le mot à commenter, ex. « MONTAGE ») : clique dessus puis coche <B>CTA word</B>. Il prend son propre style
 						(Styles → <B>CTA word</B>) : majuscules, couleur, contour, fond et guillemets « » ou “ ”. Corrige son texte si la transcription l'a mal écrit.
 					</li>
-					<li><B>Re-split captions</B> redécoupe tous les blocs selon les réglages de longueur.</li>
+					<li>
+						<B>Re-split captions</B> redécoupe tous les blocs selon les réglages de longueur. Ces longueurs suivent la taille des sous-titres : une police plus
+						petite met plus de mots par bloc (Styles → Captions indique combien), une plus grande en met moins.
+					</li>
 					<li>Les mots soulignés en pointillés sont mal entendus par la transcription : réécoute-les.</li>
 				</ul>
 				<p>
@@ -160,7 +163,7 @@ export const HELP_SECTIONS: Section[] = [
 			<>
 				<p>
 					Onglet <B>Styles</B>, puis choisis quoi régler : <B>Captions</B> (sous-titres), <B>Highlighted words</B>, <B>Concepts</B>, <B>Screen pictures</B>,{' '}
-					<B>Behind-head pictures</B>.
+					<B>Behind-head pictures</B>, <B>Colour</B>.
 				</p>
 				<ul>
 					<li>
@@ -169,6 +172,14 @@ export const HELP_SECTIONS: Section[] = [
 					</li>
 					<li>Taille, gras, italique, majuscules, couleur, espacement, interligne, <B>contour</B>, <B>ombre</B>, <B>fond</B> (boîte derrière le texte).</li>
 					<li>Position : glisse le texte dans l'aperçu, ou règle les valeurs en bas.</li>
+					<li>
+						Sous <B>Captions</B> : combien de mots tiennent par bloc à cette taille, et <B>Re-split captions</B> pour redécouper avec.
+					</li>
+					<li>
+						<B>Colour</B> : l'étalonnage de ta vidéo filmée (toi, pas les images ni les textes). Choisis un look (<B>Cinematic</B>, <B>Warm film</B>,{' '}
+						<B>Cool tech</B>, <B>Punchy</B>, <B>Faded matte</B>, <B>Moody</B>, <B>Black &amp; white</B>) : chaque vignette montre l'image sous la tête de
+						lecture avec ce look. Puis règle l'<B>Intensity</B> et la <B>Brightness</B>. L'export est identique à l'aperçu.
+					</li>
 					<li>
 						Tes réglages valent pour ce short. <B>Save as default for all videos</B> en fait le style de tous tes futurs shorts.
 					</li>

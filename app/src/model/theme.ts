@@ -106,6 +106,9 @@ export const ThemeSchema = z
 				minWords: z.number(),
 				maxWords: z.number(),
 				maxLineChars: z.number(),
+				// Caption size (px) maxWords and maxLineChars are given for: a smaller caption font takes proportionally more
+				// words and characters per block, a bigger one fewer (see captionLimits). Absent: the limits as given.
+				baseSize: z.number().positive().optional(),
 				// Lines per caption block; a block too wide for them is shrunk to fit (1 = always a single line).
 				maxLines: z.number().int().min(1).default(2),
 			})
@@ -183,6 +186,12 @@ export const ThemeSchema = z
 			.object({file: z.string(), scale: z.number(), x: z.number(), y: z.number(), keyColor: z.string()})
 			.strict(),
 		calm: z.object({enabled: z.boolean()}).strict(),
+		// Colour grade of the filmed video (composition/grade.tsx): a preset look mixed by intensity (0..1), plus a
+		// brightness (-0.5..0.5, black and white kept). Absent: the video as filmed.
+		grade: z
+			.object({preset: z.string(), intensity: z.number().min(0).max(1), brightness: z.number().min(-0.5).max(0.5)})
+			.strict()
+			.optional(),
 		hesitations: z.array(z.string()),
 		callToAction: z.array(z.string()),
 	})
@@ -205,6 +214,15 @@ export const deepMerge = <T>(base: T, override: unknown): T => {
 
 export const resolveTheme = (base: Theme, overrides?: Record<string, unknown>): Theme =>
 	overrides ? ThemeSchema.parse(deepMerge(base, overrides)) : base;
+
+// Caption blocking limits at the caption size of this theme: captions.maxWords / maxLineChars hold at captions.baseSize
+// and scale with it (66 -> 50 px: about 33 % more). Same rule as caption_limits in server/jobs/common.py.
+export const captionLimits = (theme: Theme): {maxWords: number; maxChars: number} => {
+	const {maxWords, maxLineChars, baseSize, minWords} = theme.captions;
+	if (!baseSize) return {maxWords, maxChars: maxLineChars};
+	const f = baseSize / theme.textStyles.caption.size;
+	return {maxWords: Math.max(minWords, 1, Math.round(maxWords * f)), maxChars: Math.max(4, Math.round(maxLineChars * f))};
+};
 
 // The text as drawn: with the quotes of its style around it.
 export const withQuotes = (text: string, style: Pick<TextStyle, 'quotes'>): string =>

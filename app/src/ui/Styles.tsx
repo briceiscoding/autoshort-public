@@ -3,7 +3,9 @@
 // One concept can also get its own look (Inspector), then hand it to every concept ("apply to all").
 import React, {useEffect, useState} from 'react';
 import type {Concept, CutIn, Plan} from '../model/plan';
-import {fontFamilyOf, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
+import {captionLimits, fontFamilyOf, type Theme, type FrameStyle, type FrameStyleKind, type FrameStylePatch, type TextStyle, type TextStyleKind, type TextStylePatch} from '../model/theme';
+import {DEFAULT_GRADE, GRADE_PRESETS, GradeDefs, Vignette, gradeFilter, type Grade} from '../composition/grade';
+import {mediaUrl} from '../composition/context';
 import {api} from './api';
 import {useDerived} from './context';
 import {editor, useEditor} from './editorStore';
@@ -12,8 +14,8 @@ import {HelpLink} from './Help';
 
 const apply = editor.apply.bind(editor);
 
-type Target = TextStyleKind | FrameStyleKind;
-const isFrame = (t: Target): t is FrameStyleKind => t === 'screen' || t === 'bg';
+type Target = TextStyleKind | FrameStyleKind | 'grade';
+const isFrame = (t: Exclude<Target, 'grade'>): t is FrameStyleKind => t === 'screen' || t === 'bg';
 
 const LABELS: Record<Target, {title: string; hint: string}> = {
 	caption: {title: 'Captions', hint: 'Every caption block. Drag the block on the preview to move all captions.'},
@@ -22,6 +24,7 @@ const LABELS: Record<Target, {title: string; hint: string}> = {
 	keyword: {title: 'CTA word', hint: 'The word viewers must comment (e.g. MONTAGE): its own look inside the captions, quotes included (Transcript tab: select the word, CTA word).'},
 	screen: {title: 'Screen pictures', hint: 'Pictures and videos in "screen" mode (card over the blurred video): corners, border, shadow.'},
 	bg: {title: 'Behind-head pictures', hint: 'Pictures in "bg" mode (behind your head): corners, border, shadow.'},
+	grade: {title: 'Colour', hint: 'Colour grade of the filmed video (you, not the pictures or texts): pick a look, then its intensity and the brightness. Preview and export look the same.'},
 };
 
 /* ---------------- fonts ---------------- */
@@ -357,6 +360,117 @@ export const CutInFrameSection: React.FC<{cutIn: CutIn}> = ({cutIn}) => {
 	);
 };
 
+/* ---------------- colour grade ---------------- */
+
+// One still of the video at the playhead (rush frame, framed like the output), to show each look on.
+const useStill = (): string | null => {
+	const {slug, edl} = useDerived();
+	const time = useEditor((s) => s.time);
+	const [still, setStill] = useState<string | null>(null);
+	const segment = edl.segments.find((s) => time >= s.outStart && time < s.outEnd) ?? edl.segments[0];
+	// Half a second steps: scrubbing does not decode a frame on every move.
+	const rushTime = segment ? Math.round((segment.srcStart + Math.max(0, time - segment.outStart)) * 2) / 2 : 0;
+	const {crop, width, height, source} = edl;
+	useEffect(() => {
+		let alive = true;
+		const v = document.createElement('video');
+		v.muted = true;
+		v.preload = 'auto';
+		v.addEventListener('loadedmetadata', () => (v.currentTime = Math.min(rushTime, Math.max(0, v.duration - 0.1))), {once: true});
+		v.addEventListener(
+			'seeked',
+			() => {
+				const h = 320;
+				const w = Math.round((h * width) / height);
+				const canvas = document.createElement('canvas');
+				canvas.width = w;
+				canvas.height = h;
+				canvas.getContext('2d')!.drawImage(v, crop.x, crop.y, crop.width, crop.height, 0, 0, w, h);
+				if (alive) setStill(canvas.toDataURL('image/jpeg', 0.85));
+			},
+			{once: true},
+		);
+		v.src = mediaUrl(`/media/${encodeURIComponent(slug)}`, source);
+		return () => {
+			alive = false;
+			v.removeAttribute('src');
+			v.load();
+		};
+	}, [slug, source, rushTime, crop.x, crop.y, crop.width, crop.height, width, height]);
+	return still;
+};
+
+const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = ({grade, onChange}) => {
+	const still = useStill();
+	const {edl} = useDerived();
+	const current = GRADE_PRESETS[grade.preset] ? grade.preset : 'none';
+	return (
+		<div className="style-editor">
+			<div className="grade-grid" style={{['--grade-ratio' as string]: `${edl.width} / ${edl.height}`}}>
+				{Object.entries(GRADE_PRESETS).map(([key, preset]) => {
+					// Each look shown as it would be picked: at the current intensity (full when none is set yet).
+					const shown: Grade = {preset: key, intensity: current === 'none' || grade.intensity === 0 ? 1 : grade.intensity, brightness: grade.brightness};
+					return (
+						<button
+							key={key}
+							className={`grade-card ${key === current ? 'active' : ''}`}
+							title={preset.hint}
+							onClick={() => onChange({...grade, preset: key, intensity: shown.intensity})}
+						>
+							<GradeDefs id={`as-grade-card-${key}`} grade={shown} />
+							<span className="grade-still">
+								{still ? <img src={still} alt="" style={{filter: gradeFilter(`as-grade-card-${key}`)}} /> : null}
+								<Vignette grade={shown} />
+							</span>
+							<span className="grade-name">{preset.label}</span>
+						</button>
+					);
+				})}
+			</div>
+			<p className="muted small">{GRADE_PRESETS[current].hint} The pictures show the frame at the playhead: move it to try another shot.</p>
+			<Slider label="Intensity" value={Math.round(grade.intensity * 100)} min={0} max={100} unit="%" onChange={(v) => onChange({...grade, intensity: Math.max(0, Math.min(1, v / 100))})} />
+			<Slider label="Brightness" value={Math.round(grade.brightness * 100)} min={-50} max={50} onChange={(v) => onChange({...grade, brightness: Math.max(-0.5, Math.min(0.5, v / 100))})} />
+			{grade.preset !== 'none' || grade.brightness !== 0 ? (
+				<div className="row">
+					<button className="small" onClick={() => onChange(DEFAULT_GRADE)}>
+						Reset (video as filmed)
+					</button>
+				</div>
+			) : null}
+		</div>
+	);
+};
+
+/* ---------------- caption blocks ---------------- */
+
+// Re-splits every caption block with the limits of the current caption size (captionLimits).
+export const ResplitButton: React.FC<{theme: Theme}> = ({theme}) => {
+	const {maxWords, maxChars} = captionLimits(theme);
+	return (
+		<button
+			className="small"
+			title={`Blocks of ${maxWords} words / ${maxChars} characters at most at this caption size; your manual block starts are replaced`}
+			onClick={() => apply((p) => ({...p, words: ops.autoBlocks([...p.words].sort((a, b) => a.start - b.start), maxWords, maxChars)}))}
+		>
+			Re-split captions
+		</button>
+	);
+};
+
+// Under the caption style: how many words fit per block at this size, and the button that re-splits with it.
+const CaptionBlocksNote: React.FC<{theme: Theme}> = ({theme}) => {
+	const {maxWords, maxChars} = captionLimits(theme);
+	return (
+		<div className="row note">
+			<span className="small">
+				At {theme.textStyles.caption.size} px: up to {maxWords} words / {maxChars} characters per block
+				{theme.captions.baseSize ? ' (a smaller font fits more)' : ''}. Existing blocks change only when you re-split.
+			</span>
+			<ResplitButton theme={theme} />
+		</div>
+	);
+};
+
 /* ---------------- Styles tab ---------------- */
 
 export const StylesPanel: React.FC = () => {
@@ -374,22 +488,34 @@ export const StylesPanel: React.FC = () => {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	const group = isFrame(target) ? 'frameStyles' : 'textStyles';
-	const overridden = Boolean((plan.themeOverrides?.[group] as Record<string, unknown> | undefined)?.[target]);
-	const ownLooks = isFrame(target)
-		? plan.cutIns.filter((c) => c.frame && ops.frameKindOf(c.mode) === target).length
-		: plan.concepts.filter((c) => c.style).length;
-	const clear = (p: Plan) => (isFrame(target) ? ops.clearVideoFrame(p, target) : ops.clearVideoStyle(p, target));
+	const overridden =
+		target === 'grade'
+			? Boolean(plan.themeOverrides?.grade)
+			: Boolean((plan.themeOverrides?.[isFrame(target) ? 'frameStyles' : 'textStyles'] as Record<string, unknown> | undefined)?.[target]);
+	const ownLooks =
+		target === 'grade'
+			? 0
+			: isFrame(target)
+				? plan.cutIns.filter((c) => c.frame && ops.frameKindOf(c.mode) === target).length
+				: plan.concepts.filter((c) => c.style).length;
+	const clear = (p: Plan) =>
+		target === 'grade' ? ops.setVideoGrade(p, undefined) : isFrame(target) ? ops.clearVideoFrame(p, target) : ops.clearVideoStyle(p, target);
 	const dropOwn = (p: Plan): Plan =>
-		isFrame(target)
+		target !== 'grade' && isFrame(target)
 			? {...p, cutIns: p.cutIns.map(({frame, ...c}) => (ops.frameKindOf(c.mode) === target ? c : {...c, ...(frame ? {frame} : {})}))}
 			: {...p, concepts: p.concepts.map(({style: _s, ...c}) => c)};
+	const defaultPatch = (): Record<string, unknown> =>
+		target === 'grade'
+			? {grade: theme.grade ?? DEFAULT_GRADE}
+			: isFrame(target)
+				? {frameStyles: {[target]: theme.frameStyles[target]}}
+				: {textStyles: {[target]: theme.textStyles[target]}};
 
 	const saveAsDefault = async () => {
 		setSaving(true);
 		setMessage('');
 		try {
-			await api.patchTheme({[group]: {[target]: isFrame(target) ? theme.frameStyles[target] : theme.textStyles[target]}}, format);
+			await api.patchTheme(defaultPatch(), format);
 			await reload();
 			apply(clear);
 			setMessage(format === 'landscape' ? 'Saved as the default of every YouTube 16:9 video.' : 'Saved as the default of every short.');
@@ -423,21 +549,24 @@ export const StylesPanel: React.FC = () => {
 				</button>
 			</div>
 			{message ? <p className="small muted">{message}</p> : null}
-			{(target === 'concept' || isFrame(target)) && ownLooks ? (
+			{target !== 'grade' && ownLooks ? (
 				<div className="row note warn">
 					<span className="small">
-						{ownLooks} {isFrame(target) ? 'picture(s) have their own frame' : 'concept(s) have their own look'} and ignore part of this style.
+						{ownLooks} {target !== 'concept' ? 'picture(s) have their own frame' : 'concept(s) have their own look'} and ignore part of this style.
 					</span>
 					<button className="small" onClick={() => apply(dropOwn)}>
 						Remove them
 					</button>
 				</div>
 			) : null}
-			{isFrame(target) ? (
+			{target === 'grade' ? (
+				<GradeEditor grade={theme.grade ?? DEFAULT_GRADE} onChange={(grade) => apply((p) => ops.setVideoGrade(p, grade))} />
+			) : isFrame(target) ? (
 				<FrameEditor frame={theme.frameStyles[target]} onChange={(patch) => apply((p) => ops.setVideoFrame(p, target, patch))} />
 			) : (
 				<StyleEditor style={theme.textStyles[target]} position={target !== 'highlight' && target !== 'keyword'} quotes={target === 'keyword'} canvas={theme.format} onChange={(patch) => apply((p) => ops.setVideoStyle(p, target, patch))} />
 			)}
+			{target === 'caption' ? <CaptionBlocksNote theme={theme} /> : null}
 		</div>
 	);
 };

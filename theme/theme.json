@@ -113,6 +113,7 @@
     "minWords": 1,
     "maxWords": 3,
     "maxLineChars": 18,
+    "baseSize": 66,
     "maxLines": 1
   },
   "highlight": {

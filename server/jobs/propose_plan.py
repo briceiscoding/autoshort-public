@@ -15,7 +15,7 @@ from pathlib import Path
 
 import jsonschema
 
-from common import app_dir, progress, read_json, write_json
+from common import app_dir, caption_limits, progress, read_json, write_json
 from autoshort_server.config import load_config
 
 PROPOSAL_SCHEMA = {
@@ -158,7 +158,7 @@ Never invent caption text: corrections only fix misheard technical words. Refer 
 Output duration target: {theme['format']['targetDurationS']} s maximum. Rules: one event at a time among assets, diagrams,
 logos and concepts; concepts (1 to 3 words, display font) at most one every {theme['concepts']['minSpacingS']} s, 2 to 5 per video;
 highlights at most 1 per caption block and never in two consecutive blocks (numbers, tool names, meaning or contrast words);
-caption blocks (blockStarts, only if you re-split): {theme['captions']['minWords']} to {theme['captions']['maxWords']} words and {theme['captions']['maxLineChars']} characters at most, shown on {theme['captions'].get('maxLines', 2)} line(s);
+caption blocks (blockStarts, only if you re-split): {theme['captions']['minWords']} to {caption_limits(theme)[0]} words and {caption_limits(theme)[1]} characters at most, shown on {theme['captions'].get('maxLines', 2)} line(s);
 diagrams 0 to 2 {per}, {theme['diagrams']['minS']} to {theme['diagrams']['maxS']} s, only when a mechanism, flow, comparison or
 architecture is clearer drawn; every element appears on its trigger word.
 {CUT_RULES}

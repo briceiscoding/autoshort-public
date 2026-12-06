@@ -26,6 +26,18 @@ def run_ffmpeg(args: list[str]) -> str:
     return done.stderr
 
 
+def caption_limits(theme: dict) -> tuple[int, int]:
+    """(max words, max characters) of a caption block at the theme's caption size: captions.maxWords / maxLineChars
+    hold at captions.baseSize and scale with it. Same rule as captionLimits in app/src/model/theme.ts."""
+    c = theme["captions"]
+    base = c.get("baseSize")
+    if not base:
+        return c["maxWords"], c["maxLineChars"]
+    f = base / theme["textStyles"]["caption"]["size"]
+    half_up = lambda x: int(x + 0.5)  # noqa: E731 (Math.round, not banker's rounding)
+    return max(c["minWords"], 1, half_up(c["maxWords"] * f)), max(4, half_up(c["maxLineChars"] * f))
+
+
 def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 

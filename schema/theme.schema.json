@@ -1086,6 +1086,10 @@
         "maxLineChars": {
           "type": "number"
         },
+        "baseSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "maxLines": {
           "default": 2,
           "type": "integer",
@@ -1452,6 +1456,30 @@
       },
       "required": [
         "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "grade": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string"
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "brightness": {
+          "type": "number",
+          "minimum": -0.5,
+          "maximum": 0.5
+        }
+      },
+      "required": [
+        "preset",
+        "intensity",
+        "brightness"
       ],
       "additionalProperties": false
     },

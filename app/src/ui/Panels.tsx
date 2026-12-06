@@ -13,6 +13,7 @@ import {FreeLinks} from './links';
 import {DeleteSound} from './DeleteSound';
 import {listenSfx} from './listen';
 import {HelpLink} from './Help';
+import {ResplitButton} from './Styles';
 
 /* ---------------- checks ---------------- */
 
@@ -108,13 +109,7 @@ export const TranscriptPanel: React.FC = () => {
 				<HelpLink to="soustitres" />
 			</p>
 			<div className="row">
-				<button
-					className="small"
-					title={`Blocks of ${theme.captions.maxWords} words / ${theme.captions.maxLineChars} characters at most (theme captions settings); your manual block starts are replaced`}
-					onClick={() => editor.apply((p) => ({...p, words: ops.autoBlocks([...p.words].sort((a, b) => a.start - b.start), theme.captions.maxWords, theme.captions.maxLineChars)}))}
-				>
-					Re-split captions
-				</button>
+				<ResplitButton theme={theme} />
 			</div>
 			{range ? (
 				<div className="row sticky">

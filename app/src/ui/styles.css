@@ -548,3 +548,11 @@ a.icon-btn:hover { color: var(--text); background: var(--hover); }
 .style-description { white-space: pre-wrap; margin: 8px 0; }
 .youtube-style textarea { width: 100%; box-sizing: border-box; margin-top: 4px; }
 .job-log { white-space: pre-wrap; max-height: 220px; overflow: auto; }
+
+/* Colour grade looks (Styles > Colour) */
+.grade-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.grade-card { display: flex; flex-direction: column; gap: 4px; padding: 4px; height: auto; border-radius: 10px; align-items: stretch; }
+.grade-card.active { border-color: var(--accent, #FF0855); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #FF0855) 45%, transparent); }
+.grade-still { position: relative; display: block; aspect-ratio: var(--grade-ratio); border-radius: 7px; overflow: hidden; background: #222; }
+.grade-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grade-name { font-size: 12px; text-align: center; }

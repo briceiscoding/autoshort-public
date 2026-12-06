@@ -39,6 +39,7 @@
   "captions": {
     "maxWords": 5,
     "maxLineChars": 34,
+    "baseSize": 58,
     "maxLines": 1
   },
   "logos": {

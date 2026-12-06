@@ -6,6 +6,7 @@ import type {Edl, EdlSegment, EdlSfx} from '../edl/types';
 import type {Analysis} from '../model/analysis';
 import {faceAt} from '../model/analysis';
 import {fontFamilyOf, themeFontFiles, type Theme} from '../model/theme';
+import {GradeDefs, Vignette, gradeActive, gradeFilter} from './grade';
 import {CompositionProvider, mediaUrl, useLibraryUrl, useTheme, useVideoUrl, type MediaConfig} from './context';
 import {findCustomDiagram} from './custom/registry';
 import type {TemplateProps} from './diagrams/templates';
@@ -72,6 +73,8 @@ const useFonts = (theme: Theme, edl: Edl, libraryBase: string): boolean => {
 	return ready;
 };
 
+const GRADE_ID = 'as-grade';
+
 // One kept segment of the rush, framed like the output. Also used for the speaker cutout (transparent, offset).
 const SegmentVideo: React.FC<{segment: EdlSegment; src: string; crop: Edl['crop']; muted: boolean; srcOffset?: number; transparent?: boolean}> = ({
 	segment,
@@ -86,6 +89,8 @@ const SegmentVideo: React.FC<{segment: EdlSegment; src: string; crop: Edl['crop'
 	// Cover the canvas from the full source height, then shift to the crop window.
 	const scale = height / crop.height;
 	const sourceWidth = crop.sourceWidth * scale;
+	// The colour grade of the theme, on the rush and on the speaker cutout alike.
+	const filter = gradeActive(theme.grade) ? gradeFilter(GRADE_ID) : undefined;
 	return (
 		<AbsoluteFill style={{transform: segment.zoom ? `scale(${theme.zoom.scale})` : undefined, transformOrigin: `${width / 2}px ${theme.zoom.originY}px`}}>
 			<OffthreadVideo
@@ -93,7 +98,7 @@ const SegmentVideo: React.FC<{segment: EdlSegment; src: string; crop: Edl['crop'
 				muted={muted}
 				transparent={transparent}
 				trimBefore={Math.max(0, Math.round((srcOffset ?? segment.srcStart) * fps))}
-				style={{position: 'absolute', left: -crop.x * scale, top: -crop.y * scale, width: sourceWidth, height, maxWidth: 'none'}}
+				style={{position: 'absolute', left: -crop.x * scale, top: -crop.y * scale, width: sourceWidth, height, maxWidth: 'none', filter}}
 			/>
 		</AbsoluteFill>
 	);
@@ -221,11 +226,13 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, overlay
 
 	return (
 		<AbsoluteFill style={{backgroundColor: '#000'}}>
+			{gradeActive(theme.grade) ? <GradeDefs id={GRADE_ID} grade={theme.grade!} /> : null}
 			{edl.segments.map((segment) => (
 				<Sequence key={segment.id} {...span(segment.outStart, segment.outEnd)} layout="none">
 					<SegmentVideo segment={segment} src={rush} crop={edl.crop} muted={!preview || Boolean(muted)} />
 				</Sequence>
 			))}
+			{theme.grade ? <Vignette grade={theme.grade} /> : null}
 
 			{edl.assets.map((asset) => (
 				<Sequence key={asset.id} {...span(asset.start, asset.end)} premountFor={Math.round(fps * 0.5)}>

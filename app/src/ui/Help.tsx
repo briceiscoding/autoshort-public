@@ -303,6 +303,11 @@ export const HELP_SECTIONS: Section[] = [
 					Dans le <B>Catalog</B>, « Diagram at playhead » : choisis un modèle (arbre, hub, balance, interdit, étapes, comparaison). Il se dessine à la main,
 					élément par élément.
 				</p>
+				<p>
+					Style « marqueur » : trait crème épais et stable, coins arrondis, cadres empilés, flèches courbes, sur une grille dont les lignes ondulent
+					lentement. L'ancien style crayonné qui tremble reste disponible : <code>"style": "sketch"</code> dans <code>diagrams</code> de{' '}
+					<code>theme/theme.json</code>.
+				</p>
 				<ul>
 					<li>Sélectionne-le : chaque <B>élément</B> a un texte, une icône (nom Lucide, ex. <code>database</code>), une image, et les options accent / barré / coché.</li>
 					<li><B>Entrée</B> dans le texte d'un élément crée une nouvelle ligne. Un texte trop long rétrécit tout seul pour rester dans l'écran.</li>

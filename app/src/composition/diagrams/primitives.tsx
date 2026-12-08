@@ -7,7 +7,7 @@ import type {RoughGenerator} from 'roughjs/bin/generator';
 import {measureText} from '../Captions';
 import {useTheme, useVideoUrl} from '../context';
 import type {IconNode} from './icons';
-import {Sketch} from './Sketch';
+import {isMarker, MARKER_ROUGHNESS, Sketch} from './Sketch';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const GRID_OPACITY = 0.3;
@@ -35,9 +35,12 @@ export const useStageWidth = (): number => {
 };
 
 // Hand-animated "boil": displaces everything it wraps, text included, a few times a second.
+// Marker style: nothing shakes (the strokes are steady, the grid waves instead).
 export const Wobble: React.FC<{id: string; children: React.ReactNode}> = ({id, children}) => {
+	const theme = useTheme();
 	const frame = useCurrentFrame();
 	const {width, height} = useVideoConfig();
+	if (isMarker(theme)) return <g>{children}</g>;
 	const seed = 1 + (Math.floor(frame / WOBBLE_FRAMES) % WOBBLE_SEEDS);
 	return (
 		<>
@@ -58,6 +61,7 @@ export const SchemaCanvas: React.FC<{children: React.ReactNode; id?: string}> = 
 	const stage = React.useContext(StageContext);
 	const grid = theme.diagrams.grid;
 	const gridOpacity = interpolate(frame / fps, [0, GRID_FADE_S], [0, 1], clamp);
+	const marker = isMarker(theme);
 	const lines: React.ReactNode[] = [];
 	for (let x = (width % grid) / 2; x <= width; x += grid) lines.push(<line key={`v${x}`} x1={x} x2={x} y1={0} y2={height} />);
 	for (let y = (height % grid) / 2; y <= height; y += grid) lines.push(<line key={`h${y}`} x1={0} x2={width} y1={y} y2={y} />);
@@ -82,14 +86,22 @@ export const SchemaCanvas: React.FC<{children: React.ReactNode; id?: string}> = 
 					</filter>
 					<TintFilter id={`${id}-tint`} color={theme.colors.accent} />
 				</defs>
-				<g mask={`url(#${id}-grid-mask)`} opacity={gridOpacity} stroke="#FFFFFF">
-					<g strokeWidth={6} strokeOpacity={GRID_GLOW_OPACITY} filter={`url(#${id}-grid-glow)`}>
-						{lines}
+				{marker ? (
+					<g mask={`url(#${id}-grid-mask)`} opacity={gridOpacity} stroke="#FFFFFF" strokeWidth={2} strokeOpacity={WAVY_GRID_OPACITY} fill="none">
+						{wavyGrid(width, height, grid, frame / fps).map((d, i) => (
+							<path key={i} d={d} />
+						))}
 					</g>
-					<g strokeWidth={2} strokeOpacity={GRID_OPACITY}>
-						{lines}
+				) : (
+					<g mask={`url(#${id}-grid-mask)`} opacity={gridOpacity} stroke="#FFFFFF">
+						<g strokeWidth={6} strokeOpacity={GRID_GLOW_OPACITY} filter={`url(#${id}-grid-glow)`}>
+							{lines}
+						</g>
+						<g strokeWidth={2} strokeOpacity={GRID_OPACITY}>
+							{lines}
+						</g>
 					</g>
-				</g>
+				)}
 				<TintContext.Provider value={`${id}-tint`}>
 					<Wobble id={`${id}-wobble`}>{stage ? <g transform={`translate(${stage.dx} ${stage.dy}) scale(${stage.scale})`}>{children}</g> : children}</Wobble>
 				</TintContext.Provider>
@@ -99,6 +111,43 @@ export const SchemaCanvas: React.FC<{children: React.ReactNode; id?: string}> = 
 };
 
 const TintContext = React.createContext('schema-tint');
+
+// Marker style grid: thin lines bent by a slow, smooth flow field (a few px, a full sway in about ten seconds).
+const WAVY_GRID_OPACITY = 0.2;
+const WAVE_PX = 9;
+const WAVE_STEP = 24;
+export const gridWave = (x: number, y: number, t: number): [number, number] => [
+	WAVE_PX * (Math.sin(y * 0.0105 + x * 0.004 + t * 0.55) + 0.5 * Math.sin(y * 0.019 - x * 0.011 - t * 0.35)),
+	WAVE_PX * (Math.sin(x * 0.011 - y * 0.003 + t * 0.47) + 0.5 * Math.sin(x * 0.021 + y * 0.009 + t * 0.31)),
+];
+export const wavyGrid = (width: number, height: number, grid: number, t: number): string[] => {
+	const line = (points: [number, number][]) =>
+		points
+			.map(([x, y], i) => {
+				const [dx, dy] = gridWave(x, y, t);
+				return `${i ? 'L' : 'M'}${(x + dx).toFixed(1)} ${(y + dy).toFixed(1)}`;
+			})
+			.join('');
+	const span = (size: number) => Array.from({length: Math.ceil((size + 2 * WAVE_STEP) / WAVE_STEP) + 1}, (_, i) => i * WAVE_STEP - WAVE_STEP);
+	const paths: string[] = [];
+	for (let x = (width % grid) / 2; x <= width; x += grid) paths.push(line(span(height).map((y): [number, number] => [x, y])));
+	for (let y = (height % grid) / 2; y <= height; y += grid) paths.push(line(span(width).map((x): [number, number] => [x, y])));
+	return paths;
+};
+
+// Rounded rectangle (marker style frames and stickers).
+export const roundedRectPath = (x: number, y: number, w: number, h: number, radius: number): string => {
+	const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+	return (
+		`M${x + r} ${y} L${x + w - r} ${y} Q${x + w} ${y} ${x + w} ${y + r} L${x + w} ${y + h - r} Q${x + w} ${y + h} ${x + w - r} ${y + h} ` +
+		`L${x + r} ${y + h} Q${x} ${y + h} ${x} ${y + h - r} L${x} ${y + r} Q${x} ${y} ${x + r} ${y} Z`
+	);
+};
+const CORNER = 30;
+const boxShape = (marker: boolean, x: number, y: number, w: number, h: number) =>
+	marker
+		? (g: RoughGenerator, o: Options) => g.path(roundedRectPath(x, y, w, h, Math.min(CORNER, h / 3.2)), o)
+		: (g: RoughGenerator, o: Options) => g.rectangle(x, y, w, h, o);
 
 // Recolours a picture with the accent while keeping its shading (folder.png -> pink folder).
 const TintFilter: React.FC<{id: string; color: string}> = ({id, color}) => {
@@ -200,7 +249,8 @@ export const Label: React.FC<{
 type Common = {start: number; draw: number; seed: number};
 
 export const Frame: React.FC<Common & {x: number; y: number; w: number; h: number}> = ({x, y, w, h, ...common}) => {
-	const shape = useMemo(() => (g: RoughGenerator, o: Options) => g.rectangle(x, y, w, h, o), [x, y, w, h]);
+	const marker = isMarker(useTheme());
+	const shape = useMemo(() => boxShape(marker, x, y, w, h), [marker, x, y, w, h]);
 	return <Sketch shape={shape} {...common} />;
 };
 
@@ -245,7 +295,8 @@ export const StickerBox: React.FC<
 	const {x: x0, y: y0, w: w0, h: h0, ...common} = rest;
 	const fit = stickerFit({x: x0, y: y0, w: w0, h: h0}, label ?? '', size, theme.fonts.display.family, {iconSpace, maxW, canvasWidth: width});
 	const {x, y, w, h} = fit;
-	const shape = useMemo(() => (g: RoughGenerator, o: Options) => g.rectangle(x, y, w, h, o), [x, y, w, h]);
+	const marker = isMarker(theme);
+	const shape = useMemo(() => boxShape(marker, x, y, w, h), [marker, x, y, w, h]);
 	return (
 		<>
 			<Sketch shape={shape} fill={theme.colors.diagramBg} sticker {...common} />
@@ -254,6 +305,22 @@ export const StickerBox: React.FC<
 			) : null}
 		</>
 	);
+};
+
+// Marker arrow: a gentle curve (bent by 12 % of its length) ending in an open head along the curve's last direction.
+export const curvedArrowPath = (from: [number, number], to: [number, number], headSize: number, both = false): string => {
+	const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+	const length = Math.hypot(dx, dy) || 1;
+	const bend = 0.12 * length;
+	const c: [number, number] = [(from[0] + to[0]) / 2 - (dy / length) * bend, (from[1] + to[1]) / 2 + (dx / length) * bend];
+	const head = (tip: [number, number], tail: [number, number]) => {
+		const angle = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]);
+		const size = Math.min(headSize, length * 0.45);
+		const wing = (delta: number): [number, number] => [tip[0] - size * Math.cos(angle + delta), tip[1] - size * Math.sin(angle + delta)];
+		const [p, q] = [wing(0.55), wing(-0.55)];
+		return ` M${p[0]} ${p[1]} L${tip[0]} ${tip[1]} L${q[0]} ${q[1]}`;
+	};
+	return `M${from[0]} ${from[1]} Q${c[0]} ${c[1]} ${to[0]} ${to[1]}` + head(to, c) + (both ? head(from, c) : '');
 };
 
 export const Arrow: React.FC<Common & {from: [number, number]; to: [number, number]; color?: string; both?: boolean; headSize?: number}> = ({
@@ -265,7 +332,9 @@ export const Arrow: React.FC<Common & {from: [number, number]; to: [number, numb
 	...common
 }) => {
 	const theme = useTheme();
+	const marker = isMarker(theme);
 	const shape = useMemo(() => {
+		if (marker) return (g: RoughGenerator, o: Options) => g.path(curvedArrowPath(from, to, headSize, both), o);
 		const head = (tip: [number, number], tail: [number, number]) => {
 			const angle = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]);
 			const wing = (delta: number): [number, number] => [tip[0] - headSize * Math.cos(angle + delta), tip[1] - headSize * Math.sin(angle + delta)];
@@ -275,8 +344,8 @@ export const Arrow: React.FC<Common & {from: [number, number]; to: [number, numb
 		const d = [`M${from[0]} ${from[1]} L${to[0]} ${to[1]}`, head(to, from), both ? head(from, to) : ''].join(' ');
 		return (g: RoughGenerator, o: Options) => g.path(d, o);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [from[0], from[1], to[0], to[1], both, headSize]);
-	return <Sketch shape={shape} stroke={color ?? theme.colors.accent} {...common} />;
+	}, [marker, from[0], from[1], to[0], to[1], both, headSize]);
+	return <Sketch shape={shape} stroke={color ?? (marker ? theme.colors.cream : theme.colors.accent)} {...common} />;
 };
 
 export const Line: React.FC<Common & {from: [number, number]; to: [number, number]; color?: string; strokeWidth?: number}> = ({
@@ -357,7 +426,7 @@ export const Icon: React.FC<Common & {nodes: IconNode[]; x: number; y: number; s
 	const shape = useMemo(() => {
 		const unit = size / 24;
 		const d = nodes.map((node) => nodeToPath(node, x, y, unit)).join(' ');
-		return (g: RoughGenerator, o: Options) => g.path(d, {...o, roughness: 0.9});
+		return (g: RoughGenerator, o: Options) => g.path(d, {...o, roughness: Math.min(0.9, (o.roughness ?? MARKER_ROUGHNESS) * 0.65)});
 	}, [nodes, x, y, size]);
 	return <Sketch shape={shape} stroke={color} {...common} />;
 };

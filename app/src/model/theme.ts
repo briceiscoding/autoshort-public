@@ -225,6 +225,9 @@ export const ThemeSchema = z
 				grid: z.number(),
 				strokeWidth: z.number(),
 				roughness: z.number(),
+				// marker (default): steady rounded strokes, thick cream line, stacked boxes, slowly waving grid.
+				// sketch: the former rough.js look, redrawn a few times a second ("boil").
+				style: z.enum(['marker', 'sketch']).optional(),
 				maxBottomY: z.number(),
 				maxElements: z.number(),
 			})

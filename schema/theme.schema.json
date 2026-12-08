@@ -1285,6 +1285,13 @@
         "roughness": {
           "type": "number"
         },
+        "style": {
+          "type": "string",
+          "enum": [
+            "marker",
+            "sketch"
+          ]
+        },
         "maxBottomY": {
           "type": "number"
         },

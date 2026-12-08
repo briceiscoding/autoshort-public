@@ -3,7 +3,8 @@ import React, {useMemo} from 'react';
 import rough from 'roughjs';
 import type {Options} from 'roughjs/bin/core';
 import type {RoughGenerator} from 'roughjs/bin/generator';
-import {interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
+import type {Theme} from '../../model/theme';
 import {useTheme} from '../context';
 
 const generator = rough.generator();
@@ -14,6 +15,17 @@ const FILL_FADE_S = 0.12;
 const STICKER_OFFSET = 10;
 
 export const STROKE_WIDTH = 7;
+
+// Marker style (theme.diagrams.style, the default): one steady stroke per shape (no boil), a slight hand-drawn bow,
+// thicker, drawn with an ease-out; a sticker is stacked on a copy of itself (like a closed laptop) instead of an accent
+// shadow.
+export const isMarker = (theme: Theme): boolean => (theme.diagrams.style ?? 'marker') === 'marker';
+export const MARKER_ROUGHNESS = 0.45;
+const MARKER_BOWING = 0.35;
+const MARKER_WIDTH = 1.4;
+export const STACK_OFFSET = 14;
+// Share of the drawing during which the fill comes in: once the outline is half drawn, solid before it closes.
+const MARKER_FILL_IN: [number, number] = [0.5, 0.9];
 
 export type Shape = (g: RoughGenerator, options: Options) => ReturnType<RoughGenerator['line']>;
 
@@ -60,18 +72,20 @@ export const Sketch: React.FC<{
 	const theme = useTheme();
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
+	const marker = isMarker(theme);
 	const strokeColor = stroke ?? theme.colors.cream;
-	const width = strokeWidth ?? theme.diagrams.strokeWidth;
+	const width = (strokeWidth ?? theme.diagrams.strokeWidth) * (marker ? MARKER_WIDTH : 1);
 	const startFrame = Math.round(start * fps);
 	const drawFrames = Math.max(1, Math.round(draw * fps));
 	const drawnAt = startFrame + drawFrames;
-	const currentSeed = useSeed(seed, drawnAt);
+	const boiled = useSeed(seed, drawnAt);
+	const currentSeed = marker ? seed : boiled;
 
 	const {outlines, fills} = useMemo(() => {
 		const options: Options = {
 			seed: currentSeed,
-			roughness: roughness ?? theme.diagrams.roughness,
-			bowing: 1,
+			roughness: marker ? Math.min(roughness ?? MARKER_ROUGHNESS, MARKER_ROUGHNESS) : (roughness ?? theme.diagrams.roughness),
+			bowing: marker ? MARKER_BOWING : 1,
 			strokeWidth: width,
 			stroke: strokeColor,
 			disableMultiStroke: true,
@@ -83,19 +97,52 @@ export const Sketch: React.FC<{
 			outlines: outline.flatMap((p) => toSubpaths(p.d)),
 			fills: solid.filter((p) => p.fill && p.fill !== 'none').map((p) => p.d),
 		};
-	}, [currentSeed, fill, shape, strokeColor, width, roughness, theme.diagrams.roughness]);
+	}, [currentSeed, fill, shape, strokeColor, width, roughness, theme.diagrams.roughness, marker]);
 
 	if (frame < startFrame) return null;
 
-	const progress = interpolate(frame, [startFrame, drawnAt], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-	const fillOpacity = interpolate(frame, [drawnAt, drawnAt + FILL_FADE_S * fps], [0, 1], {
-		extrapolateLeft: 'clamp',
-		extrapolateRight: 'clamp',
-	});
+	const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
+	const progress = interpolate(frame, [startFrame, drawnAt], [0, 1], {...clamp, easing: marker ? Easing.out(Easing.cubic) : undefined});
+	// Marker: the shape turns solid while its outline closes, the grid no longer shows through it.
+	const fillOpacity = marker
+		? interpolate(frame, [startFrame + drawFrames * MARKER_FILL_IN[0], startFrame + drawFrames * MARKER_FILL_IN[1] + 0.001], [0, 1], clamp)
+		: interpolate(frame, [drawnAt, drawnAt + FILL_FADE_S * fps], [0, 1], clamp);
 
 	const total = outlines.reduce((sum, p) => sum + p.length, 0);
-	let remaining = progress * total;
+	const strokes = (key: string) => {
+		let remaining = progress * total;
+		return outlines.map((part, i) => {
+			const shown = Math.min(part.length, remaining);
+			remaining -= shown;
+			if (shown <= 0) return null;
+			return (
+				<path
+					key={`${key}-${i}`}
+					d={part.d}
+					fill="none"
+					stroke={strokeColor}
+					strokeWidth={width}
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					strokeDasharray={`${shown} ${part.length + 1}`}
+				/>
+			);
+		});
+	};
+	const solids = (key: string, color: string | undefined) => fills.map((d, i) => <path key={`${key}-${i}`} d={d} fill={color} opacity={fillOpacity} />);
 
+	if (sticker && marker) {
+		return (
+			<g>
+				<g transform={`translate(0 ${STACK_OFFSET})`}>
+					{solids('stack-fill', fill)}
+					{strokes('stack')}
+				</g>
+				{solids('fill', fill)}
+				{strokes('line')}
+			</g>
+		);
+	}
 	return (
 		<g>
 			{sticker
@@ -109,26 +156,8 @@ export const Sketch: React.FC<{
 						/>
 					))
 				: null}
-			{fills.map((d, i) => (
-				<path key={`fill-${i}`} d={d} fill={fill} opacity={fillOpacity} />
-			))}
-			{outlines.map((part, i) => {
-				const shown = Math.min(part.length, remaining);
-				remaining -= shown;
-				if (shown <= 0) return null;
-				return (
-					<path
-						key={i}
-						d={part.d}
-						fill="none"
-						stroke={strokeColor}
-						strokeWidth={width}
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						strokeDasharray={`${shown} ${part.length + 1}`}
-					/>
-				);
-			})}
+			{solids('fill', fill)}
+			{strokes('line')}
 		</g>
 	);
 };

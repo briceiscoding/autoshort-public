@@ -71,9 +71,9 @@ const buildCaptions = (plan: Plan, segments: ReturnType<typeof keptSegments>, mi
 	return blocks;
 };
 
-// A concept is behind the head when marked so, or, unmarked, when the theme puts concepts there (concepts.behindHead).
-// Same rule as behind_events in server/jobs/gpu_matte.py, which computes the cutouts.
-// Offsets of the pictures piled on others (canvas px, degrees), by depth.
+// How long before its first element a diagram opens (its grid fades in, then the first stroke).
+const DIAGRAM_LEAD_S = 0.35;
+
 // Offsets of the pictures piled on others, by depth: x in card widths, turn in degrees; y in card heights per depth.
 const PILE = [
 	{dx: 0.26, rotate: 4},
@@ -83,6 +83,8 @@ const PILE = [
 const PILE_DY = 0.07;
 const PILE_SCALE = 0.78;
 
+// A concept is behind the head when marked so, or, unmarked, when the theme puts concepts there (concepts.behindHead).
+// Same rule as behind_events in server/jobs/gpu_matte.py, which computes the cutouts.
 export const effectiveBehind = (concept: {behind?: boolean}, theme: Theme): boolean => concept.behind ?? theme.concepts.behindHead ?? false;
 
 export const buildEdl = (plan: Plan, theme: Theme): Edl => {
@@ -145,12 +147,13 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 		};
 	});
 
+	// A diagram opens just before its first element is drawn: never a grid alone on screen for seconds.
 	const diagrams = plan.diagrams.map((d) => ({
 		id: d.id,
 		template: d.template,
 		component: d.component,
 		description: d.description,
-		start: at(d.start),
+		start: d.elements.length ? round3(Math.min(at(d.end) - 0.5, Math.max(at(d.start), Math.min(...d.elements.map((e) => at(e.at))) - DIAGRAM_LEAD_S))) : at(d.start),
 		end: at(d.end),
 		elements: d.elements.map((e) => ({
 			id: e.id,

@@ -449,6 +449,8 @@ export const Icon: React.FC<Common & {nodes: IconNode[]; name?: string; x: numbe
 		// Grows to the left: the label after the icon stays clear.
 		return <SchemaImage src={picture} library x={x + size - grown} y={y - (grown - size) / 2} size={grown} start={common.start} />;
 	}
-	return <Sketch shape={shape} stroke={color} {...common} />;
+	// Felt-tip thickness that follows the icon size (a thick stroke would clog a small icon).
+	return <Sketch shape={shape} stroke={color} {...common} strokeWidth={common.strokeWidth ?? Math.min(theme.diagrams.strokeWidth, size * ICON_STROKE)} />;
 };
 const PICTURE_ICON_SCALE = 1.2;
+const ICON_STROKE = 0.08;

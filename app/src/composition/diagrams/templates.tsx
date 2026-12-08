@@ -4,7 +4,7 @@
 import React from 'react';
 import {useCurrentFrame, useVideoConfig} from 'remotion';
 import type {EdlDiagramElement} from '../../edl/types';
-import {diagramFamily} from '../../model/theme';
+import {diagramFamily, type Theme} from '../../model/theme';
 import {useTheme} from '../context';
 import {findIcon, type IconNode} from './icons';
 import {Arrow, Float, Icon, Label, Line, PathSketch, SchemaCanvas, SchemaImage, StickerBox, stickerFit} from './primitives';
@@ -17,6 +17,9 @@ const iconOf = (e: EdlDiagramElement, fallback: string): {nodes: IconNode[]; nam
 	const own = e.icon ? findIcon(e.icon) : undefined;
 	return own ? {nodes: own, name: e.icon!} : {nodes: findIcon(fallback) ?? [], name: fallback};
 };
+
+// The picture of a "no" (theme.diagrams.icons.x), drawn instead of a hand-drawn red cross.
+const crossPicture = (theme: Theme): string | undefined => theme.diagrams.icons?.x;
 
 // Vertical rows from `top`, spread so that n rows never pass `bottom` (safe zone and caption room).
 const rows = (n: number, top: number, idealStep: number, bottom: number): number[] => {
@@ -56,7 +59,10 @@ const TreeChild: React.FC<{element: EdlDiagramElement; y: number; top: number; s
 					/>
 				)}
 				<Label x={TREE.labelX} y={y} text={element.label} size={small ? 66 : 80} anchor="start" start={labelAt} />
-				{element.strike ? (
+				{element.strike && crossPicture(theme) ? (
+					// The cross picture over the element's icon: crossed out.
+					<SchemaImage src={crossPicture(theme)!} library x={TREE.branchEnd + 15 - iconSize * 0.1} y={y - iconSize * 0.6} size={iconSize * 1.2} start={labelAt + 0.1} />
+				) : element.strike ? (
 					<Line
 						from={[TREE.branchEnd - 10, y + 6]}
 						to={[TREE.strikeTo, y - 10]}
@@ -219,6 +225,7 @@ export const BalanceTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 const FIGURE = {x: 330, y: 270, size: 420};
 const CROSS = {left: 360, right: 720, top: 280, bottom: 700};
 const ALERT = {x: 735, y: 230, size: 180};
+const CROSS_PICTURE = 460;
 
 export const ForbiddenTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 	const theme = useTheme();
@@ -234,7 +241,21 @@ export const ForbiddenTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 					<Icon {...iconOf(alert, 'triangle-alert')} {...ALERT} color={theme.colors.accent} start={alert.start} draw={alert.draw} seed={621} />
 				</Float>
 			) : null}
-			{verdict ? (
+			{verdict && crossPicture(theme) ? (
+				<>
+					<SchemaImage
+						src={crossPicture(theme)!}
+						library
+						x={(CROSS.left + CROSS.right) / 2 - CROSS_PICTURE / 2}
+						y={(CROSS.top + CROSS.bottom) / 2 - CROSS_PICTURE / 2}
+						size={CROSS_PICTURE}
+						start={verdict.start}
+					/>
+					<Float phase={3.4} cx={540} cy={880}>
+						<Label x={540} y={880} text={verdict.label} size={120} color={theme.colors.accent} start={verdict.start + 0.3} />
+					</Float>
+				</>
+			) : verdict ? (
 				<>
 					<Line from={[CROSS.left, CROSS.top]} to={[CROSS.right, CROSS.bottom]} color={theme.colors.accent} strokeWidth={14} start={verdict.start} draw={verdict.draw / 2} seed={631} />
 					<Line

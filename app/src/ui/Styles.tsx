@@ -821,7 +821,7 @@ const DiagramEditor: React.FC<{theme: Theme; onChange: (patch: ops.DiagramPatch)
 					</select>
 				</label>
 				<Slider label="Grid squares" value={d.grid} min={48} max={384} step={8} unit="px" onChange={(grid) => onChange({diagrams: {grid}})} />
-				<Slider label="Line thickness" value={d.strokeWidth} min={3} max={16} step={0.5} unit="px" onChange={(strokeWidth) => onChange({diagrams: {strokeWidth}})} />
+				<Slider label="Line thickness" value={d.strokeWidth} min={3} max={30} step={0.5} unit="px" onChange={(strokeWidth) => onChange({diagrams: {strokeWidth}})} />
 			</fieldset>
 			<fieldset>
 				<legend>Font of the labels</legend>

@@ -124,6 +124,11 @@ const SegmentVideo: React.FC<{
 				src={src}
 				muted={muted}
 				transparent={transparent}
+				// Preview: a cutout must match the rush under it. By default the player lets a video drift up to 0.65 s
+				// (after a cut, while decoding the big VP9 alpha file): the darkened background then showed the
+				// speaker's outline in the wrong place. Kept within 0.1 s, the player waits for it.
+				acceptableTimeShiftInSeconds={transparent ? 0.1 : undefined}
+				pauseWhenBuffering={transparent ? true : undefined}
 				trimBefore={Math.max(0, Math.round((srcOffset ?? segment.srcStart) * fps))}
 				style={{position: 'absolute', left: -crop.x * scale, top: -crop.y * scale, width: sourceWidth, height, maxWidth: 'none', filter}}
 			/>

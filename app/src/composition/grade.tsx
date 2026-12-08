@@ -166,6 +166,9 @@ export const faceLightOf = (grade?: Grade | null): number => Math.max(0, Math.mi
 
 // Blur of the background at 1 (canvas px, standard deviation).
 export const BACKGROUND_BLUR_PX = 18;
+// Background layer: alpha x this (clamped), so the cutout edge at 80 % and more counts as background.
+export const EDGE_SLOPE = 1.25;
+const OPAQUE_MATRIX = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1';
 
 /* ---------------- correction maths (pure, shared with Auto Enhance and the tests) ---------------- */
 
@@ -327,7 +330,21 @@ export const BackgroundDefs: React.FC<{id: string; background: GradeBackground; 
 				filterUnits="objectBoundingBox"
 				primitiveUnits={splitting ? 'objectBoundingBox' : 'userSpaceOnUse'}
 			>
-				{blur > 0.05 ? <feGaussianBlur stdDeviation={deviation} edgeMode="duplicate" /> : null}
+				{blur > 0.05 ? (
+					<>
+						{/* The blur also spreads the hole where the speaker is: a band of the layer turned transparent
+						    around the head, where the untreated rush showed as a bright halo. Blurred colours, the
+						    layer's own transparency. */}
+						<feGaussianBlur stdDeviation={deviation} edgeMode="duplicate" />
+						<feColorMatrix type="matrix" values={OPAQUE_MATRIX} />
+						<feComposite in2="SourceGraphic" operator="in" />
+					</>
+				) : null}
+				{/* Soft cutout edges (hair, the space between head and headphones) let about 10 % of the untreated
+				    rush through: a pale outline once the background is darker. A little more coverage closes it. */}
+				<feComponentTransfer>
+					<feFuncA type="linear" slope={EDGE_SLOPE} intercept="0" />
+				</feComponentTransfer>
 				<feColorMatrix type="matrix" values={saturationMatrix(1 - b.desaturate)} />
 				<feColorMatrix type="matrix" values={gainMatrix(gains)} result="treated" />
 				{splitting ? (

@@ -36,6 +36,9 @@ WEIGHTS = REPO / "ai" / "models" / "rvm_mobilenetv3.pth"
 MARGIN_S = 0.5
 MAX_HEIGHT = 1920  # never more than the output canvas needs (short: 1920 px high)
 BATCH = 8
+# A keyframe every 30 frames: after a cut the browser decodes at most that many frames to show the cutout. With the
+# encoder default (128) the preview stalled about a second at every cut. Older cutouts (no "gop") are made again.
+GOP = 30
 
 
 def behind_events(plan: dict) -> list[dict]:
@@ -72,7 +75,7 @@ def merge(spans: list[tuple[float, float]], duration: float) -> list[tuple[float
 
 
 def covered(index: list[dict], a: float, b: float, kind: str | None = None, clean: str | None = None) -> bool:
-    return any(m.get("kind") == kind and m.get("clean") == clean and m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3
+    return any(m.get("kind") == kind and m.get("clean") == clean and m.get("gop") == GOP and m["start"] <= a + 1e-3 and m["end"] >= b - 1e-3
                for m in index)
 
 
@@ -121,7 +124,7 @@ def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: flo
     partial = out.with_name(out.stem + ".part.webm")
     encoder = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}",
-         "-r", f"{fps}", "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0",
+         "-r", f"{fps}", "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-g", str(GOP),
          "-crf", "24", "-b:v", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-an", str(partial)],
         stdin=subprocess.PIPE)
     ratio = min(512 / max(h, w), 1)
@@ -170,6 +173,14 @@ def main() -> None:
     for m in [m for m in index if m.get("clean") and m["clean"] not in kept]:
         (folder / Path(m["file"]).name).unlink(missing_ok=True)
     index = [m for m in index if not m.get("clean") or m["clean"] in kept]
+    # Files no entry uses any more (replaced while the preview held them open, interrupted runs).
+    used = {Path(m["file"]).name for m in index}
+    for f in folder.glob("*.webm"):
+        if f.name not in used:
+            try:
+                f.unlink()
+            except OSError:
+                pass
     theme = (read_json(Path(sys.argv[2])) if len(sys.argv) > 2 else None) or {}
     clean, cleaned = clean_source(video, plan, theme)
     todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b, None, clean)]
@@ -187,15 +198,24 @@ def main() -> None:
     elapsed = 0.0
     for a, b, kind in todo:
         tag = f"_{hashlib.sha1(clean.encode()).hexdigest()[:6]}" if clean else ""
-        out = folder / f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}{tag}.webm"
+        stem = f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}{tag}"
+        # Never over an existing file: the preview may be playing it (Windows refuses to replace an open file).
+        out = next(folder / f"{stem}{f'_{n}' if n else ''}.webm" for n in range(100)
+                   if not (folder / f"{stem}{f'_{n}' if n else ''}.webm").exists())
         what = "background" if kind else "speaker"
         print(f"matting ({what}) {a:.2f}-{b:.2f} s -> {out.name}", flush=True)
         matte_range(model, rush, probe, a, b, out,
                     lambda f, a=a, b=b, base=elapsed, what=what: progress((base + f * (b - a)) / total, f"{what} cutout {a:.1f}-{b:.1f} s"),
                     max_height(plan, probe), invert=kind == "background")
         elapsed += b - a
-        index = [m for m in index if not (m.get("kind") == kind and m.get("clean") == clean and a <= m["start"] and m["end"] <= b)]
-        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, **({"kind": kind} if kind else {}),
+        replaced = [m for m in index if m.get("kind") == kind and m.get("clean") == clean and a <= m["start"] and m["end"] <= b]
+        index = [m for m in index if m not in replaced]
+        for m in replaced:
+            try:
+                (folder / Path(m["file"]).name).unlink(missing_ok=True)
+            except OSError:
+                pass  # still open in the preview: an unused file, nothing reads it any more
+        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, "gop": GOP, **({"kind": kind} if kind else {}),
                       **({"clean": clean} if clean else {})})
         write_json(folder / "index.json", sorted(index, key=lambda m: m["start"]))
     result("mattes", len(index))

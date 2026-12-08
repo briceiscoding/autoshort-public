@@ -72,6 +72,8 @@ export type EdlAsset = {
 	width?: number;
 	// Corners, border and shadow (screen and bg cards), resolved from the theme, the video and the picture.
 	frame: FrameStyle;
+	// Piled on other pictures of its mode: no backdrop of its own (it would cover them).
+	piled?: boolean;
 };
 
 export type EdlGauge = {

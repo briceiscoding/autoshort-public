@@ -107,7 +107,7 @@ export const CutInLayer: React.FC<{asset: EdlAsset}> = ({asset}) => {
 			objectFit: 'cover',
 		};
 		return (
-			<AbsoluteFill style={{backdropFilter: 'blur(30px) brightness(0.5)', opacity: enter ? fade : 1}}>
+			<AbsoluteFill style={{backdropFilter: asset.piled ? undefined : 'blur(30px) brightness(0.5)', opacity: enter ? fade : 1}}>
 				<AbsoluteFill style={enterMotion(enter, time, {x: rect.x + rect.w / 2, y: rect.y + rect.h / 2}, size)}>
 					{asset.video ? <OffthreadVideo src={src} muted trimBefore={trimFrames} style={style} /> : <Img src={src} style={style} />}
 				</AbsoluteFill>

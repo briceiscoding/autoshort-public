@@ -180,15 +180,26 @@ export const Timeline: React.FC = () => {
 							))}
 						</div>
 					</Row>
-					{Object.entries(bars).map(([label, list]) => (
-						<Row key={label} label={label}>
-							<div className="track" style={{width}} {...scrub}>
-								{list.map((bar) => (
-									<DraggableBar key={bar.key} bar={bar} pps={pps} selected={Boolean(isSel(bar.kind, bar.id))} />
-								))}
+					{Object.entries(bars).map(([label, list]) => {
+						// One container for every lane: a bar changing lane while dragged stays the same element.
+						const lanes = lanesOf(list);
+						return (
+							<div key={label} className="tl-row" style={{height: lanes.length * LANE_H}}>
+								<div className="tl-label" style={{padding: '0 8px'}}>
+									{lanes.map((_, i) => (
+										<div key={i} style={{height: LANE_H, lineHeight: `${LANE_H}px`}}>{i ? `${label} ${i + 1}` : label}</div>
+									))}
+								</div>
+								<div className="track" style={{width}} {...scrub}>
+									{lanes.flatMap((lane, i) =>
+										lane.map((bar) => (
+											<DraggableBar key={bar.key} bar={bar} pps={pps} lane={i} selected={Boolean(isSel(bar.kind, bar.id))} />
+										)),
+									)}
+								</div>
 							</div>
-						</Row>
-					))}
+						);
+					})}
 					<Row label="SFX">
 						<div className="track sfx-track" style={{width}} {...scrub}>
 							{edl.sfx.map((s, i) => {
@@ -239,6 +250,18 @@ export const Timeline: React.FC = () => {
 	);
 };
 
+// Bars that overlap go on lanes of their own (a new lane appears as soon as one is needed, e.g. pictures stacked on
+// others), each on the first lane free at its start. Concepts fade out over 150 ms: touching that tail is no overlap.
+export const lanesOf = <T extends {start: number; end: number}>(list: T[]): T[][] => {
+	const lanes: T[][] = [];
+	for (const bar of [...list].sort((a, b) => a.start - b.start || a.end - b.end)) {
+		const free = lanes.find((lane) => lane[lane.length - 1].end <= bar.start + 0.16);
+		if (free) free.push(bar);
+		else lanes.push([bar]);
+	}
+	return lanes.length ? lanes : [[]];
+};
+
 const Row: React.FC<{label: string; children: React.ReactNode}> = ({label, children}) => (
 	<div className="tl-row">
 		<div className="tl-label">{label}</div>
@@ -263,7 +286,9 @@ const SegmentBlock: React.FC<{segment: EdlSegment; x: (t: number) => number; sel
 	</span>
 );
 
-const DraggableBar: React.FC<{bar: Bar; pps: number; selected: boolean}> = ({bar, pps, selected}) => {
+const LANE_H = 22;
+
+const DraggableBar: React.FC<{bar: Bar; pps: number; lane?: number; selected: boolean}> = ({bar, pps, lane = 0, selected}) => {
 	const drag = useRef<{mode: 'move' | 'left' | 'right'; x0: number; start: number; end: number; moved: boolean} | null>(null);
 	const onDown = (mode: 'move' | 'left' | 'right') => (e: React.PointerEvent) => {
 		e.stopPropagation();
@@ -297,7 +322,7 @@ const DraggableBar: React.FC<{bar: Bar; pps: number; selected: boolean}> = ({bar
 	return (
 		<span
 			className={`bar event ${bar.className ?? ''} ${selected ? 'selected' : ''}`}
-			style={{left: bar.start * pps, width: Math.max(4, (bar.end - bar.start) * pps)}}
+			style={{left: bar.start * pps, width: Math.max(4, (bar.end - bar.start) * pps), top: lane * LANE_H + 2, bottom: 'auto', height: LANE_H - 4}}
 			title={`${bar.label} · ${bar.start.toFixed(2)}-${bar.end.toFixed(2)} s`}
 			onPointerDown={onDown('move')}
 			onPointerMove={onMove}

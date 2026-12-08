@@ -990,7 +990,7 @@ export const ConceptStyleSection: React.FC<{concept: Concept}> = ({concept}) => 
 				</button>
 				{concept.style ? (
 					<>
-						<button className="small primary" onClick={() => apply((p) => ops.applyConceptStyleToAll(p, concept.id))} title="Every concept of this video takes this look">
+						<button className="small primary" onClick={() => apply((p) => ops.applyConceptStyleToAll(p, concept.id, theme.concepts.behindHead ?? false))} title="Every concept of this video takes this look">
 							Apply to all concepts
 						</button>
 						<button className="small" onClick={() => apply((p) => ops.clearConceptStyle(p, concept.id))}>

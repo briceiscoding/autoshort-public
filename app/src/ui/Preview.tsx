@@ -244,7 +244,7 @@ const useDraggable = (): Draggable | null => {
 		const head = concept.overHead ? headOver(edl, analysis?.face, concept, {width: edl.width, height: edl.height}, theme.zoom) : null;
 		if (head) {
 			const size = conceptSize(concept.text, style, theme.concepts.longAfterChars, theme.concepts.longScale);
-			const {fontSize, bottom} = overHeadPlacement(concept.text, style, size, head, edl.width);
+			const {fontSize, bottom} = overHeadPlacement(concept.text, style, size * (theme.concepts.behindScale ?? 1), head, edl.width);
 			rect = conceptRect(concept.text, {...style, size: (style.size * fontSize) / size}, theme);
 			rect = {...rect, y: bottom - rect.h};
 		}

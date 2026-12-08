@@ -244,6 +244,11 @@ export const HELP_SECTIONS: Section[] = [
 					</li>
 				</ul>
 				<p>
+					<B>Empiler</B> : ajoute une image pendant qu'une autre (même mode, screen ou bg) est à l'écran : elle s'empile dessus, un peu plus petite,
+					décalée et tournée, et les précédentes restent jusqu'à la fin de la dernière. Dans la timeline, une ligne « Assets 2 », « Assets 3 »… se
+					crée toute seule pour celles qui se chevauchent. Glisse une carte dans l'aperçu pour la placer toi-même.
+				</p>
+				<p>
 					<B>Placement automatique</B> : nomme un fichier <code>mode__mot</code> pour qu'il apparaisse quand tu dis ce mot : <code>screen__dashboard.png</code>,{' '}
 					<code>full__resultat.mp4</code>, <code>bg__serveur.jpg</code>, <code>logo__docker.png</code>.
 				</p>

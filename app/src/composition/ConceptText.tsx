@@ -26,7 +26,7 @@ export const overHeadPlacement = (text: string, style: TextStyle, size: number, 
 };
 
 // head: top of the speaker's head (headOver): the text sits on it, the bottom of its last line under the top of the head,
-// at style.x, its longest word kept inside the frame (it is drawn larger). Without it, style.x / style.y.
+// at style.x, theme.concepts.behindScale x larger, its longest word kept inside the frame. Without it, style.x / style.y.
 export const ConceptText: React.FC<{text: string; duration: number; style: TextStyle; head?: {x: number; top: number} | null}> = ({text, duration, style, head}) => {
 	const theme = useTheme();
 	const frame = useCurrentFrame();
@@ -40,7 +40,7 @@ export const ConceptText: React.FC<{text: string; duration: number; style: TextS
 	const opacity = interpolate(time, [duration - fadeS, duration], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
 
 	const size = conceptSize(text, style, longAfterChars, longScale);
-	const over = head ? overHeadPlacement(text, style, size, head, width) : null;
+	const over = head ? overHeadPlacement(text, style, size * (theme.concepts.behindScale ?? 1), head, width) : null;
 	const fontSize = over ? over.fontSize : size;
 	const place = over ? {top: over.bottom, transform: 'translateY(-100%)'} : {top: style.y, transform: 'translateY(-50%)'};
 

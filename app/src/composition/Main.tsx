@@ -248,6 +248,17 @@ export const behindRanges = (edl: Edl): {start: number; end: number}[] => {
 	return merged;
 };
 
+// The speaker cutout covers this output range (every kept segment it spans).
+export const cutoutCovers = (edl: Pick<Edl, 'segments'>, mattes: MatteClip[], start: number, end: number): boolean =>
+	edl.segments.every((segment) => {
+		const from = Math.max(start, segment.outStart);
+		const to = Math.min(end, segment.outEnd);
+		if (to - from <= 0.001) return true;
+		const rushFrom = segment.srcStart + (from - segment.outStart);
+		const rushTo = segment.srcStart + (to - segment.outStart);
+		return mattes.some((m) => !m.kind && m.start <= rushFrom + 0.01 && m.end >= rushTo - 0.01);
+	});
+
 // Pieces of speaker cutout over what is behind the head: for every kept segment a range spans, the matte that covers
 // that rush range, framed exactly like the rush (zoom included) so the speaker passes in front.
 const cutoutPieces = (edl: Edl, mattes: MatteClip[]) => {
@@ -320,6 +331,8 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, rushFil
 	const {CutIn, Logo, Concept, Captions, Gauge, Subscribe, diagrams} = layersOf(edl.format);
 	const background = backgroundActive(theme.grade) ? backgroundPieces(edl, mattes ?? []) : [];
 	const faceLight = faceLightOf(theme.grade);
+	// A concept behind the head whose cutout is not computed yet (preview) stays in front, at its usual place.
+	const behindConcepts = edl.concepts.filter((c) => c.behind && cutoutCovers(edl, mattes ?? [], c.start, c.end));
 
 	return (
 		<AbsoluteFill style={{backgroundColor: '#000'}}>
@@ -355,9 +368,7 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, rushFil
 						<Logo logo={logo} />
 					</Sequence>
 				))}
-			{edl.concepts
-				.filter((concept) => concept.behind)
-				.map((concept) => (
+			{behindConcepts.map((concept) => (
 					<Sequence key={concept.id} {...span(concept.start, concept.end)}>
 						<Concept
 							text={concept.text}
@@ -396,7 +407,7 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, rushFil
 					</Sequence>
 				))}
 
-			{edl.concepts.filter((concept) => !concept.behind).map((concept) => (
+			{edl.concepts.filter((concept) => !behindConcepts.includes(concept)).map((concept) => (
 				<Sequence key={concept.id} {...span(concept.start, concept.end)}>
 					<Concept text={concept.text} duration={concept.end - concept.start} style={concept.style} />
 				</Sequence>

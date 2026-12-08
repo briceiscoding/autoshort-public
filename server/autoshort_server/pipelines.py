@@ -71,6 +71,7 @@ def import_steps(slug: str, params: dict) -> list[Step]:
              weight=0.5),
         Step("Prepare preview media", app_py("preview_prep.py", str(video), str(cfg.library_root), str(theme_file(video))), weight=1,
              skip_if=lambda job: is_rough(video)),
+        cutout_step(video),
     ]
 
 
@@ -107,6 +108,7 @@ def reset_steps(slug: str, params: dict) -> list[Step]:
              weight=0.5),
         Step("Prepare preview media", app_py("preview_prep.py", str(video), str(cfg.library_root), str(theme_file(video))), weight=1,
              skip_if=lambda job: is_rough(video)),
+        cutout_step(video),
     ]
 
 
@@ -142,13 +144,7 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     plan = read_json(video / APP_DIR_NAME / "plan.json") or {}
     if any(l.get("process") == "rembg" for l in plan.get("logos", [])):
         steps.append(Step("Background removal (rembg)", gpu_py(JOBS_DIR / "gpu_rembg.py", str(video))))
-    # Same rule as behind_events in jobs/gpu_matte.py (not imported: it loads torch).
-    theme = read_json(theme_file(video)) or {}
-    own = ((plan.get("themeOverrides") or {}).get("concepts") or {}).get("behindHead")
-    default = bool(own if own is not None else (theme.get("concepts") or {}).get("behindHead"))
-    behind = (any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
-              or any(l.get("behind") for l in plan.get("logos", []))
-              or any((c.get("behind") if c.get("behind") is not None else default) for c in plan.get("concepts", [])))
+    behind = behind_needed(plan, theme_file(video))
     background = background_active(plan, theme_file(video))
     if clean_active(plan, theme_file(video)):
         steps.append(Step("Cleaned video: noise reduction, sharpness, LUT (ffmpeg, NVENC)",
@@ -158,6 +154,28 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
                           "Speaker cutout for what is behind the head (Robust Video Matting)",
                           gpu_py(JOBS_DIR / "gpu_matte.py", str(video), str(theme_file(video))), weight=8 if background else 4))
     return steps
+
+
+def behind_needed(plan: dict, theme: Path) -> bool:
+    """Something is behind the head, or concepts go there by default (the speaker cutout then covers the whole video).
+    Same rule as behind_events / needed_ranges in jobs/gpu_matte.py (not imported: it loads torch)."""
+    own = ((plan.get("themeOverrides") or {}).get("concepts") or {}).get("behindHead")
+    default = bool(own if own is not None else ((read_json(theme) or {}).get("concepts") or {}).get("behindHead"))
+    return (default
+            or any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
+            or any(e.get("behind") for kind in ("concepts", "logos") for e in plan.get(kind, [])))
+
+
+def cutout_step(video: Path) -> Step:
+    """Concepts behind the head by default (or a background treatment): the cutout is ready when the editor opens."""
+    def skip(job) -> bool:
+        plan = read_json(video / APP_DIR_NAME / "plan.json") or {}
+        return is_rough(video) or not (behind_needed(plan, theme_file(video)) or background_active(plan, theme_file(video)))
+    try:
+        command = gpu_py(JOBS_DIR / "gpu_matte.py", str(video), str(theme_file(video)))
+    except RuntimeError:  # no AI environment: Prepare media or the export says so when a cutout is needed
+        return Step("Speaker cutout (Robust Video Matting)", [], weight=0, skip_if=lambda job: True)
+    return Step("Speaker cutout (Robust Video Matting)", command, weight=6, skip_if=skip)
 
 
 def video_grade(plan: dict, theme: Path) -> dict:

@@ -210,9 +210,14 @@ export const addLogo = (plan: Plan, asset: string, start: number, end: number): 
 	return {...plan, logos: [...plan.logos, logo].sort((a, b) => a.start - b.start)};
 };
 
+// A screen or bg picture added while others of its mode are shown stacks on them: they stay until it ends (the pile of
+// the EDL places it over them), so pictures pop one after another and add up.
 export const addCutIn = (plan: Plan, asset: string, mode: CutIn['mode'], start: number, end: number): Plan => {
 	const cutIn: CutIn = {id: newId('a', plan.cutIns), asset, mode, start: round3(start), end: round3(end)};
-	return {...plan, cutIns: [...plan.cutIns, cutIn].sort((a, b) => a.start - b.start)};
+	const stacked = plan.cutIns.map((c) =>
+		mode !== 'full' && c.mode === mode && c.start <= start + 1e-3 && c.end > start + 1e-3 && c.end < end ? {...c, end: cutIn.end} : c,
+	);
+	return {...plan, cutIns: [...stacked, cutIn].sort((a, b) => a.start - b.start)};
 };
 
 export const addSfx = (plan: Plan, file: string, at: number): Plan => {
@@ -386,11 +391,22 @@ export const clearConceptStyle = (plan: Plan, id: string): Plan => ({
 });
 
 // "Apply to all": the look of one concept becomes the concept style of the video, individual looks are dropped.
-export const applyConceptStyleToAll = (plan: Plan, id: string): Plan => {
+// keepPlace (concepts over the head by default): not its place, a concept moved by hand keeps its x / y and the others
+// stay over the head.
+export const applyConceptStyleToAll = (plan: Plan, id: string, keepPlace = false): Plan => {
 	const concept = plan.concepts.find((c) => c.id === id);
 	if (!concept?.style) return plan;
-	const next = setVideoStyle(plan, 'concept', concept.style);
-	return {...next, concepts: next.concepts.map(({style: _s, ...c}) => c)};
+	const {x, y, ...look} = concept.style;
+	if (!keepPlace) {
+		const next = setVideoStyle(plan, 'concept', concept.style);
+		return {...next, concepts: next.concepts.map(({style: _s, ...c}) => c)};
+	}
+	const next = setVideoStyle(plan, 'concept', look);
+	const place = {...(x !== undefined ? {x} : {}), ...(y !== undefined ? {y} : {})};
+	return {
+		...next,
+		concepts: next.concepts.map(({style: _s, ...c}) => (c.id === id && Object.keys(place).length ? {...c, style: place} : c)),
+	};
 };
 
 // Restore every cut (the rush is already edited): one kept segment, zooms preserved.

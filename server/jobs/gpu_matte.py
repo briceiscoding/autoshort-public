@@ -68,8 +68,12 @@ def background_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
 
 
 def needed_ranges(plan: dict, duration: float, theme: dict | None = None) -> list[tuple[float, float]]:
-    """Rush ranges of everything behind the head (the plan is in rush time), with margins, merged."""
-    return merge([(e["start"], e["end"]) for e in behind_events(plan, theme)], duration)
+    """Rush ranges of everything behind the head (the plan is in rush time), with margins, merged. With concepts behind
+    the head by default, every kept span: a concept added or moved later is behind the head at once."""
+    spans = [(e["start"], e["end"]) for e in behind_events(plan, theme)]
+    if concepts_behind_head(plan, theme or {}):
+        spans += [(e["start"], e["end"]) for e in plan.get("spans", []) if e.get("keep")]
+    return merge(spans, duration)
 
 
 def merge(spans: list[tuple[float, float]], duration: float) -> list[tuple[float, float]]:
@@ -118,9 +122,10 @@ def max_height(plan: dict, probe: dict) -> float:
     return 1080 * probe["height"] / crop_h
 
 
-def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: float, out: Path,
-                report=lambda f: None, limit: float = MAX_HEIGHT, invert: bool = False) -> None:
-    """invert: the alpha of the background (1 - speaker) instead of the speaker's."""
+def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: float, outs: list[tuple[Path, bool]],
+                report=lambda f: None, limit: float = MAX_HEIGHT) -> None:
+    """One pass of the model, one file per (out, invert): invert = the alpha of the background (1 - speaker) instead
+    of the speaker's (the speaker cutout and the background over the same range are made together)."""
     fps = probe["fps"]
     scale = min(1.0, limit / probe["height"])
     w = int(round(probe["width"] * scale / 2)) * 2
@@ -130,12 +135,14 @@ def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: flo
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{a:.3f}", "-i", str(rush), "-frames:v", str(frames),
          "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
         stdout=subprocess.PIPE)
-    partial = out.with_name(out.stem + ".part.webm")
-    encoder = subprocess.Popen(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}",
-         "-r", f"{fps}", "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-g", str(GOP),
-         "-crf", "24", "-b:v", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-an", str(partial)],
-        stdin=subprocess.PIPE)
+    def encoder(partial: Path) -> subprocess.Popen:
+        return subprocess.Popen(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}",
+             "-r", f"{fps}", "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", "-g", str(GOP),
+             "-crf", "24", "-b:v", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-an", str(partial)],
+            stdin=subprocess.PIPE)
+    partials = [out.with_name(out.stem + ".part.webm") for out, _ in outs]
+    encoders = [encoder(partial) for partial in partials]
     ratio = min(512 / max(h, w), 1)
     device = next(model.parameters()).device
     rec = [None] * 4
@@ -155,16 +162,20 @@ def matte_range(model: MattingNetwork, rush: Path, probe: dict, a: float, b: flo
             src = torch.from_numpy(rgb).to(device).permute(0, 3, 1, 2).float().div(255).unsqueeze(0)  # [1, T, 3, H, W]
             _, pha, *rec = model(src, *rec, ratio)
             matte = pha[0, :, 0]
-            alpha = (1 - matte if invert else matte).mul(255).round().byte().cpu().numpy()  # [T, H, W]
-            encoder.stdin.write(np.concatenate([rgb, alpha[..., None]], axis=-1).tobytes())
+            for (_, invert), enc in zip(outs, encoders):
+                alpha = (1 - matte if invert else matte).mul(255).round().byte().cpu().numpy()  # [T, H, W]
+                enc.stdin.write(np.concatenate([rgb, alpha[..., None]], axis=-1).tobytes())
             done += len(batch)
             report(done / frames)
     decoder.wait()
-    encoder.stdin.close()
-    if encoder.wait() != 0 or done == 0:
-        partial.unlink(missing_ok=True)
+    for enc in encoders:
+        enc.stdin.close()
+    if any([enc.wait() != 0 for enc in encoders]) or done == 0:
+        for partial in partials:
+            partial.unlink(missing_ok=True)
         raise SystemExit(f"matting failed on {a:.2f}-{b:.2f} s")
-    partial.replace(out)
+    for partial, (out, _) in zip(partials, outs):
+        partial.replace(out)
 
 
 def main() -> None:
@@ -203,29 +214,36 @@ def main() -> None:
     require_accelerator("the matting")
     model = load_model()
     rush = cleaned or video / probe["rush"]
-    total = sum(b - a for a, b, _ in todo)
+    total = sum(b - a for a, b in {(a, b) for a, b, _ in todo})
     elapsed = 0.0
+    # The speaker cutout and the background over the same range: one pass of the model for both.
+    groups: dict[tuple[float, float], list[str | None]] = {}
     for a, b, kind in todo:
+        groups.setdefault((a, b), []).append(kind)
+    for (a, b), kinds in groups.items():
         tag = f"_{hashlib.sha1(clean.encode()).hexdigest()[:6]}" if clean else ""
-        stem = f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}{tag}"
-        # Never over an existing file: the preview may be playing it (Windows refuses to replace an open file).
-        out = next(folder / f"{stem}{f'_{n}' if n else ''}.webm" for n in range(100)
-                   if not (folder / f"{stem}{f'_{n}' if n else ''}.webm").exists())
-        what = "background" if kind else "speaker"
-        print(f"matting ({what}) {a:.2f}-{b:.2f} s -> {out.name}", flush=True)
-        matte_range(model, rush, probe, a, b, out,
+        outs = []
+        for kind in kinds:
+            stem = f"{int(a * 1000):07d}_{int(b * 1000):07d}{'_bg' if kind else ''}{tag}"
+            # Never over an existing file: the preview may be playing it (Windows refuses to replace an open file).
+            outs.append(next(folder / f"{stem}{f'_{n}' if n else ''}.webm" for n in range(100)
+                             if not (folder / f"{stem}{f'_{n}' if n else ''}.webm").exists()))
+        what = " + ".join("background" if kind else "speaker" for kind in kinds)
+        print(f"matting ({what}) {a:.2f}-{b:.2f} s -> {', '.join(o.name for o in outs)}", flush=True)
+        matte_range(model, rush, probe, a, b, [(out, kind == "background") for out, kind in zip(outs, kinds)],
                     lambda f, a=a, b=b, base=elapsed, what=what: progress((base + f * (b - a)) / total, f"{what} cutout {a:.1f}-{b:.1f} s"),
-                    max_height(plan, probe), invert=kind == "background")
+                    max_height(plan, probe))
         elapsed += b - a
-        replaced = [m for m in index if m.get("kind") == kind and m.get("clean") == clean and a <= m["start"] and m["end"] <= b]
-        index = [m for m in index if m not in replaced]
-        for m in replaced:
-            try:
-                (folder / Path(m["file"]).name).unlink(missing_ok=True)
-            except OSError:
-                pass  # still open in the preview: an unused file, nothing reads it any more
-        index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, "gop": GOP, **({"kind": kind} if kind else {}),
-                      **({"clean": clean} if clean else {})})
+        for out, kind in zip(outs, kinds):
+            replaced = [m for m in index if m.get("kind") == kind and m.get("clean") == clean and a <= m["start"] and m["end"] <= b]
+            index = [m for m in index if m not in replaced]
+            for m in replaced:
+                try:
+                    (folder / Path(m["file"]).name).unlink(missing_ok=True)
+                except OSError:
+                    pass  # still open in the preview: an unused file, nothing reads it any more
+            index.append({"file": f"data/cache/matte/{out.name}", "start": a, "end": b, "gop": GOP, **({"kind": kind} if kind else {}),
+                          **({"clean": clean} if clean else {})})
         write_json(folder / "index.json", sorted(index, key=lambda m: m["start"]))
     result("mattes", len(index))
 

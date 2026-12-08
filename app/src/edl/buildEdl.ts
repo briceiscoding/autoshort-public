@@ -2,6 +2,7 @@
 // Pure and fast: recomputed in the browser on every edit.
 import type {Asset, Plan} from '../model/plan';
 import type {Theme} from '../model/theme';
+import {bgRect, screenRect} from '../composition/geometry';
 import {keptSegments, outputDuration, round3, rushToOutput, segmentOfWord} from './time';
 import type {Edl, EdlCaptionBlock, EdlCaptionWord, EdlSegment, EdlSfx} from './types';
 
@@ -72,6 +73,16 @@ const buildCaptions = (plan: Plan, segments: ReturnType<typeof keptSegments>, mi
 
 // A concept is behind the head when marked so, or, unmarked, when the theme puts concepts there (concepts.behindHead).
 // Same rule as behind_events in server/jobs/gpu_matte.py, which computes the cutouts.
+// Offsets of the pictures piled on others (canvas px, degrees), by depth.
+// Offsets of the pictures piled on others, by depth: x in card widths, turn in degrees; y in card heights per depth.
+const PILE = [
+	{dx: 0.26, rotate: 4},
+	{dx: -0.26, rotate: -3.5},
+	{dx: 0.14, rotate: 2.5},
+];
+const PILE_DY = 0.07;
+const PILE_SCALE = 0.78;
+
 export const effectiveBehind = (concept: {behind?: boolean}, theme: Theme): boolean => concept.behind ?? theme.concepts.behindHead ?? false;
 
 export const buildEdl = (plan: Plan, theme: Theme): Edl => {
@@ -100,14 +111,13 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 	const concepts = plan.concepts.map((c) => {
 		const behind = effectiveBehind(c, theme);
 		const style = c.style ? {...theme.textStyles.concept, ...c.style} : theme.textStyles.concept;
-		const scale = behind && c.style?.size === undefined ? (theme.concepts.behindScale ?? 1) : 1;
 		return {
 			id: c.id,
 			text: c.text,
 			start: at(c.start),
 			end: round3(at(c.end) + theme.concepts.fadeS),
 			typing: round3(c.text.length * theme.concepts.letterS),
-			style: scale !== 1 ? {...style, size: Math.round(style.size * scale)} : style,
+			style,
 			...(behind ? {behind: true} : {}),
 			...(behind && c.style?.y === undefined ? {overHead: true} : {}),
 		};
@@ -178,6 +188,24 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 			...(c.width !== undefined ? {width: c.width} : {}),
 			frame: {...theme.frameStyles[c.mode === 'bg' ? 'bg' : 'screen'], ...c.frame},
 		};
+	});
+
+	// Pile: a screen or bg picture shown over others of its mode (still visible at its start) is drawn smaller, aside
+	// (alternately right and left), lower and turned, so those under it stay in view; without a second dark veil. Only
+	// what the picture does not set itself.
+	cutIns.forEach((c, i) => {
+		if (c.mode === 'full') return;
+		const depth = cutIns.filter((o, j) => j !== i && o.mode === c.mode && (o.start < c.start - 1e-3 || (Math.abs(o.start - c.start) <= 1e-3 && j < i)) && o.end > c.start + 0.05).length;
+		if (!depth) return;
+		const rect = c.mode === 'bg' ? bgRect(c, theme) : screenRect(c, theme);
+		const step = PILE[(depth - 1) % PILE.length];
+		const pile = c as typeof c & {x?: number; y?: number; width?: number; rotate?: number; dim?: number; piled?: boolean};
+		pile.piled = true;
+		if (pile.width === undefined) pile.width = Math.round(rect.w * PILE_SCALE);
+		if (pile.x === undefined) pile.x = Math.round(rect.x + rect.w / 2 + step.dx * rect.w);
+		if (pile.y === undefined) pile.y = Math.round(rect.y + rect.h / 2 + PILE_DY * depth * rect.h);
+		if (pile.rotate === undefined) pile.rotate = step.rotate;
+		if (pile.dim === undefined) pile.dim = 0;
 	});
 
 	const gauges = plan.gauges.map((g) => ({

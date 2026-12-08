@@ -201,6 +201,8 @@ export const lintPlan = (plan: Plan, theme: Theme, analysis: Analysis | null | u
 		].sort((a, b) => a.start - b.start);
 		for (let i = 0; i < events.length; i++) {
 			for (let j = i + 1; j < events.length && events[j].start < events[i].end; j++) {
+				// Pictures stacked on others pop one after another on purpose.
+				if (events[i].kind === 'cutIn' && events[j].kind === 'cutIn') continue;
 				const overlap = Math.min(events[i].end, events[j].end) - events[j].start;
 				// Concepts fade out over 150 ms: touching that tail is not a clash.
 				if (overlap > theme.concepts.fadeS + 0.02)

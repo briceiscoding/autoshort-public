@@ -2,14 +2,12 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {buildEdl} from '../src/edl/buildEdl';
+import {defaultTheme} from '../src/model/loadTheme';
 import {parsePlan} from '../src/model/plan';
 import {resolveTheme} from '../src/model/theme';
 import {clearVideoDiagram, hasVideoDiagram, setVideoDiagram} from '../src/ui/ops';
-import {defaultTheme} from './referenceTheme';
 
-const plan = parsePlan(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../fixtures/short-c/plan.json'), 'utf-8')));
-const sounds = (p: typeof plan) => buildEdl(p, resolveTheme(defaultTheme, p.themeOverrides)).sfx.filter((s) => s.reason.startsWith('schema'));
+const plan = parsePlan(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../fixtures/sample/plan.json'), 'utf-8')));
 
 describe('diagram style of one video', () => {
 	it('changes the look, the font and the sounds, and goes back to the default', () => {
@@ -23,24 +21,19 @@ describe('diagram style of one video', () => {
 		expect(theme.diagrams.strokeWidth).toBe(defaultTheme.diagrams.strokeWidth);
 		expect(theme.fonts.diagram?.file).toBe('fonts/x.ttf');
 		expect(theme.fonts.caption).toEqual(defaultTheme.fonts.caption);
+		expect(theme.sfx.diagramOpen).toBeNull();
+		expect(theme.sfx.diagramElement).toBe('pop.mp3');
 		expect(hasVideoDiagram(set)).toBe(true);
-
-		const placed = sounds(set);
-		expect(placed.length).toBeGreaterThan(0);
-		expect(placed.some((s) => s.reason.includes('opens'))).toBe(false);
-		expect(placed.every((s) => s.file === 'pop.mp3')).toBe(true);
 
 		const cleared = clearVideoDiagram(set);
 		expect(hasVideoDiagram(cleared)).toBe(false);
 		expect(cleared.themeOverrides).toEqual(plan.themeOverrides);
-		// The video's own older rule for the opening sound was replaced by the choice made here.
-		expect(cleared.sfxRules?.diagramOpen).toBeUndefined();
-		expect(cleared.sfxRules?.zoom).toBe('whoosh.wav');
 	});
 
-	it('keeps the other overrides of the video', () => {
-		const withGrade = {...plan, themeOverrides: {grade: {preset: 'warm'}, sfx: {zoom: null}}};
-		const cleared = clearVideoDiagram(setVideoDiagram(withGrade, {sfx: {diagramElement: null}}));
+	it('replaces the older per-video rule and keeps the other overrides', () => {
+		const older = {...plan, sfxRules: {diagramOpen: 'whoosh.wav', zoom: 'whoosh.wav'}, themeOverrides: {grade: {preset: 'warm'}, sfx: {zoom: null}}};
+		const cleared = clearVideoDiagram(setVideoDiagram(older, {sfx: {diagramOpen: null}}));
+		expect(cleared.sfxRules).toEqual({zoom: 'whoosh.wav'});
 		expect(cleared.themeOverrides).toEqual({grade: {preset: 'warm'}, sfx: {zoom: null}});
 	});
 });

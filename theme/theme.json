@@ -26,6 +26,10 @@
     "display": {
       "family": "MontserratExtraBold",
       "file": "fonts/Montserrat-ExtraBold.ttf"
+    },
+    "diagram": {
+      "family": "PatrickHand",
+      "file": "fonts/PatrickHand-Regular.ttf"
     }
   },
   "textStyles": {
@@ -178,7 +182,7 @@
   "diagrams": {
     "minS": 3,
     "maxS": 8,
-    "grid": 96,
+    "grid": 192,
     "strokeWidth": 7,
     "roughness": 1.4,
     "maxBottomY": 1150,

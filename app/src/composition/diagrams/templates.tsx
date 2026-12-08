@@ -4,6 +4,7 @@
 import React from 'react';
 import {useCurrentFrame, useVideoConfig} from 'remotion';
 import type {EdlDiagramElement} from '../../edl/types';
+import {diagramFamily} from '../../model/theme';
 import {useTheme} from '../context';
 import {findIcon, type IconNode} from './icons';
 import {Arrow, Float, Icon, Label, Line, PathSketch, SchemaCanvas, SchemaImage, StickerBox, stickerFit} from './primitives';
@@ -287,7 +288,7 @@ export const FlowTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 							{icon ? (
 								<Icon
 									nodes={icon}
-									x={stickerFit({x, y: ys[i], w, h}, e.label, n > 3 ? 56 : 66, theme.fonts.display.family, {iconSpace: FLOW_ICON_SPACE}).x + 36}
+									x={stickerFit({x, y: ys[i], w, h}, e.label, n > 3 ? 56 : 66, diagramFamily(theme), {iconSpace: FLOW_ICON_SPACE}).x + 36}
 									y={ys[i] + (h - 90) / 2}
 									size={90}
 									start={e.start + e.draw}

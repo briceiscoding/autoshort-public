@@ -121,6 +121,22 @@
             "file"
           ],
           "additionalProperties": false
+        },
+        "diagram": {
+          "type": "object",
+          "properties": {
+            "family": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "family",
+            "file"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

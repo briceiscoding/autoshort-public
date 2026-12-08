@@ -1,6 +1,7 @@
 // YouTube 16:9 layers (1920 x 1080). A different way of editing than the short: its own diagram layouts and gauge
 // card, while captions, concepts, logos and cut-ins follow the 16:9 theme (theme/theme.landscape.json).
 // Templates not redrawn yet for 16:9 keep their vertical design, centred on a 1080 px wide stage.
+import {diagramFamily} from '../../model/theme';
 import React from 'react';
 import {useVideoConfig} from 'remotion';
 import type {EdlGauge} from '../../edl/types';
@@ -54,7 +55,7 @@ export const LandscapeFlow: React.FC<TemplateProps> = ({elements, id}) => {
 			{elements.slice(0, n).map((e, i) => {
 				const x = x0 + i * (w + FLOW_GAP);
 				const icon = findIcon(e.icon);
-				const fit = stickerFit({x, y, w, h}, e.label, size, theme.fonts.display.family, {maxW: w, canvasWidth: width});
+				const fit = stickerFit({x, y, w, h}, e.label, size, diagramFamily(theme), {maxW: w, canvasWidth: width});
 				return (
 					<React.Fragment key={e.id}>
 						{i > 0 ? (

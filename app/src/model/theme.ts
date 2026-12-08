@@ -164,6 +164,8 @@ export const ThemeSchema = z
 			.object({
 				caption: z.object({family: z.string(), file: z.string()}).strict(),
 				display: z.object({family: z.string(), file: z.string()}).strict(),
+				// Labels inside the diagrams (boxes, rows, verdicts). Absent: display.
+				diagram: z.object({family: z.string(), file: z.string()}).strict().optional(),
 			})
 			.strict(),
 		textStyles: z.object({caption: TextStyleSchema, highlight: TextStyleSchema, concept: TextStyleSchema, keyword: TextStyleSchema}).strict(),
@@ -270,6 +272,9 @@ export const ThemeSchema = z
 	.strict();
 
 export type Theme = z.infer<typeof ThemeSchema>;
+
+// Font family of the labels inside the diagrams.
+export const diagramFamily = (theme: Theme): string => (theme.fonts.diagram ?? theme.fonts.display).family;
 
 type Json = Record<string, unknown>;
 

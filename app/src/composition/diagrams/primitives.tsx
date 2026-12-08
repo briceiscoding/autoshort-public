@@ -7,6 +7,7 @@ import type {RoughGenerator} from 'roughjs/bin/generator';
 import {measureText} from '../Captions';
 import {useTheme, useVideoUrl} from '../context';
 import type {IconNode} from './icons';
+import {diagramFamily} from '../../model/theme';
 import {isMarker, MARKER_ROUGHNESS, Sketch} from './Sketch';
 
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
@@ -113,18 +114,24 @@ export const SchemaCanvas: React.FC<{children: React.ReactNode; id?: string}> = 
 const TintContext = React.createContext('schema-tint');
 
 // Marker style grid: thin lines bent by a slow, smooth flow field (a few px, a full sway in about ten seconds).
+// The waves follow the grid's size (zoom: x2 cells, x2 waves), measured for 96 px cells.
 const WAVY_GRID_OPACITY = 0.2;
 const WAVE_PX = 9;
 const WAVE_STEP = 24;
-export const gridWave = (x: number, y: number, t: number): [number, number] => [
-	WAVE_PX * (Math.sin(y * 0.0105 + x * 0.004 + t * 0.55) + 0.5 * Math.sin(y * 0.019 - x * 0.011 - t * 0.35)),
-	WAVE_PX * (Math.sin(x * 0.011 - y * 0.003 + t * 0.47) + 0.5 * Math.sin(x * 0.021 + y * 0.009 + t * 0.31)),
-];
+const WAVE_GRID = 96;
+export const gridWave = (x: number, y: number, t: number, zoom = 1): [number, number] => {
+	const [u, v] = [x / zoom, y / zoom];
+	return [
+		zoom * WAVE_PX * (Math.sin(v * 0.0105 + u * 0.004 + t * 0.55) + 0.5 * Math.sin(v * 0.019 - u * 0.011 - t * 0.35)),
+		zoom * WAVE_PX * (Math.sin(u * 0.011 - v * 0.003 + t * 0.47) + 0.5 * Math.sin(u * 0.021 + v * 0.009 + t * 0.31)),
+	];
+};
 export const wavyGrid = (width: number, height: number, grid: number, t: number): string[] => {
+	const zoom = grid / WAVE_GRID;
 	const line = (points: [number, number][]) =>
 		points
 			.map(([x, y], i) => {
-				const [dx, dy] = gridWave(x, y, t);
+				const [dx, dy] = gridWave(x, y, t, zoom);
 				return `${i ? 'L' : 'M'}${(x + dx).toFixed(1)} ${(y + dy).toFixed(1)}`;
 			})
 			.join('');
@@ -221,7 +228,7 @@ export const Label: React.FC<{
 	const lines = labelLines(text);
 	// Never past the frame: the widest line shrinks the text to the room left on its side of the anchor.
 	const room = anchor === 'start' ? width - LABEL_MARGIN - x : anchor === 'end' ? x - LABEL_MARGIN : 2 * Math.min(x - LABEL_MARGIN, width - LABEL_MARGIN - x);
-	const widest = Math.max(0, ...lines.map((l) => measureText(l.toUpperCase(), `${size}px ${theme.fonts.display.family}`)));
+	const widest = Math.max(0, ...lines.map((l) => measureText(l.toUpperCase(), `${size}px ${diagramFamily(theme)}`)));
 	const fitted = widest > room && room > 0 ? Math.max(20, Math.floor((size * room) / widest)) : size;
 	return (
 		<text
@@ -229,7 +236,7 @@ export const Label: React.FC<{
 			y={y}
 			fill={color ?? theme.colors.cream}
 			opacity={opacity}
-			fontFamily={theme.fonts.display.family}
+			fontFamily={diagramFamily(theme)}
 			fontSize={fitted}
 			style={{textTransform: 'uppercase'}}
 			textAnchor={anchor}
@@ -293,7 +300,7 @@ export const StickerBox: React.FC<
 	const theme = useTheme();
 	const width = useStageWidth();
 	const {x: x0, y: y0, w: w0, h: h0, ...common} = rest;
-	const fit = stickerFit({x: x0, y: y0, w: w0, h: h0}, label ?? '', size, theme.fonts.display.family, {iconSpace, maxW, canvasWidth: width});
+	const fit = stickerFit({x: x0, y: y0, w: w0, h: h0}, label ?? '', size, diagramFamily(theme), {iconSpace, maxW, canvasWidth: width});
 	const {x, y, w, h} = fit;
 	const marker = isMarker(theme);
 	const shape = useMemo(() => boxShape(marker, x, y, w, h), [marker, x, y, w, h]);

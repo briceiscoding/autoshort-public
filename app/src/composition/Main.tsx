@@ -60,6 +60,7 @@ const useFonts = (theme: Theme, edl: Edl, libraryBase: string): boolean => {
 		const faces = [
 			theme.fonts.caption,
 			theme.fonts.display,
+			...(theme.fonts.diagram ? [theme.fonts.diagram] : []),
 			...files.map((file) => ({family: fontFamilyOf(file), file})),
 		];
 		Promise.all(
@@ -80,7 +81,7 @@ const useFonts = (theme: Theme, edl: Edl, libraryBase: string): boolean => {
 				continued.current = true;
 			});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [handle, libraryBase, theme.fonts.caption, theme.fonts.display, key]);
+	}, [handle, libraryBase, theme.fonts.caption, theme.fonts.display, theme.fonts.diagram, key]);
 	return ready;
 };
 

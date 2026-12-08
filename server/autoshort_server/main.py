@@ -266,10 +266,10 @@ def delete_sfx(name: str):
 
 
 @app.put("/api/library/brand/subscribe/{name}")
-async def upload_subscribe_overlay(name: str, request: Request):
-    """Replace the subscribe reminder animation (raw body, a video on a green background)."""
+async def upload_subscribe_overlay(name: str, request: Request, network: str = "youtube"):
+    """Replace the reminder animation of a network (raw body, a video on a green background)."""
     try:
-        return {"file": brand_library.save_subscribe_overlay(name, await request.body())}
+        return {"file": brand_library.save_subscribe_overlay(name, await request.body(), network)}
     except brand_library.LibraryError as err:
         fail(err)
 

@@ -287,8 +287,13 @@ export const HELP_SECTIONS: Section[] = [
 					<li>Change son texte, sa durée et son look dans l'Inspector ; son style par défaut se règle dans Styles → Concepts.</li>
 					<li>« Hide captions during concepts » (Inspector sans sélection) masque les sous-titres pendant un concept.</li>
 					<li>
-						<B>Behind my head</B> (Inspector) : le texte passe derrière toi, ta tête et ton torse restent devant. Place-le pour qu'il dépasse
-						autour de ta tête (glisse-le dans l'aperçu). Le détourage se calcule avec <B>Prepare media</B>, ou à l'export.
+						<B>Behind my head</B> (Inspector) : le texte passe derrière toi, ta tête et ton torse restent devant. Le détourage se calcule avec{' '}
+						<B>Prepare media</B>, ou à l'export.
+					</li>
+					<li>
+						Par défaut (<B>Concepts behind my head</B>, Inspector sans sélection), chaque concept est derrière ta tête, un peu plus grand, posé
+						sur ta tête : le bas de sa dernière ligne passe derrière (suivi du visage). Décoche-le sur un concept pour le remettre devant ; si tu
+						le déplaces dans l'aperçu, il garde ta position.
 					</li>
 				</ul>
 			</>
@@ -372,7 +377,12 @@ export const HELP_SECTIONS: Section[] = [
 					<li>Pas détecté ? Inspector sans sélection : <B>Add subscribe overlay at playhead</B>.</li>
 					<li>Sélectionne la barre « subscribe » (piste Overlay) : déplace, agrandis et fais pivoter dans l'aperçu, choisis son entrée et son tremblement.</li>
 					<li>
-						<B>Ton animation</B> : dans le <a href="#/~brand-kit">Brand kit</a>, importe une vidéo sur fond vert (le vert est retiré à l'export).
+						<B>Réseau</B> (Inspector sans sélection, shorts) : YouTube Shorts (« subscribe »), Instagram Reels ou TikTok (« follow ») choisit
+						l'animation. Une vidéo longue est toujours pour YouTube.
+					</li>
+					<li>
+						<B>Ton animation</B> : dans le <a href="#/~brand-kit">Brand kit</a>, importe une vidéo par réseau, sur fond vert (la couleur du fond
+						est détectée et retirée).
 					</li>
 					<li><K>Suppr</K> le retire de ce short.</li>
 				</ul>

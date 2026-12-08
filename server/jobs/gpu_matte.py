@@ -1,6 +1,6 @@
 """Speaker cutout: Robust Video Matting (CUDA, Apple MPS on macOS), only on the rush ranges that need it. AI venv (ai/.venv).
 
-- What is behind the head (bg cut-ins, texts and logos marked behind), plus a 0.5 s margin:
+- What is behind the head (bg cut-ins, texts and logos marked behind, concepts by default with concepts.behindHead), plus a 0.5 s margin:
   data/cache/matte/<start_ms>_<end_ms>.webm, the rush pixels with the speaker's alpha (the speaker drawn over them).
 - The background treatment of the colour grade (grade.background), over every kept span:
   data/cache/matte/<start_ms>_<end_ms>_bg.webm, the rush pixels with the inverse alpha (the background, treated and
@@ -41,10 +41,19 @@ BATCH = 8
 GOP = 30
 
 
-def behind_events(plan: dict) -> list[dict]:
-    """What the speaker passes in front of: bg cut-ins, concepts and logos marked behind."""
+def concepts_behind_head(plan: dict, theme: dict) -> bool:
+    """theme.concepts.behindHead, the video's own (themeOverrides) first: concepts not marked go behind the head."""
+    own = ((plan.get("themeOverrides") or {}).get("concepts") or {}).get("behindHead")
+    return bool(own if own is not None else (theme.get("concepts") or {}).get("behindHead"))
+
+
+def behind_events(plan: dict, theme: dict | None = None) -> list[dict]:
+    """What the speaker passes in front of: bg cut-ins, logos marked behind, concepts marked behind (or, unmarked,
+    when the theme puts concepts behind the head). Same rule as effectiveBehind in app/src/edl/buildEdl.ts."""
+    default = concepts_behind_head(plan, theme or {})
     return ([c for c in plan.get("cutIns", []) if c.get("mode") == "bg"]
-            + [e for kind in ("concepts", "logos") for e in plan.get(kind, []) if e.get("behind")])
+            + [e for e in plan.get("logos", []) if e.get("behind")]
+            + [e for e in plan.get("concepts", []) if (e.get("behind") if e.get("behind") is not None else default)])
 
 
 def background_active(grade: dict) -> bool:
@@ -58,9 +67,9 @@ def background_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
     return merge([(e["start"], e["end"]) for e in plan.get("spans", []) if e.get("keep")], duration)
 
 
-def needed_ranges(plan: dict, duration: float) -> list[tuple[float, float]]:
+def needed_ranges(plan: dict, duration: float, theme: dict | None = None) -> list[tuple[float, float]]:
     """Rush ranges of everything behind the head (the plan is in rush time), with margins, merged."""
-    return merge([(e["start"], e["end"]) for e in behind_events(plan)], duration)
+    return merge([(e["start"], e["end"]) for e in behind_events(plan, theme)], duration)
 
 
 def merge(spans: list[tuple[float, float]], duration: float) -> list[tuple[float, float]]:
@@ -183,7 +192,7 @@ def main() -> None:
                 pass
     theme = (read_json(Path(sys.argv[2])) if len(sys.argv) > 2 else None) or {}
     clean, cleaned = clean_source(video, plan, theme)
-    todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"]) if not covered(index, a, b, None, clean)]
+    todo = [(a, b, None) for a, b in needed_ranges(plan, probe["duration"], theme) if not covered(index, a, b, None, clean)]
     if background_active(grade_of(plan, theme)):
         todo += [(a, b, "background") for a, b in background_ranges(plan, probe["duration"])
                  if not covered(index, a, b, "background", clean)]

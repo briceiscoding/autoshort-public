@@ -143,8 +143,12 @@ def preview_steps(slug: str, params: dict) -> list[Step]:
     if any(l.get("process") == "rembg" for l in plan.get("logos", [])):
         steps.append(Step("Background removal (rembg)", gpu_py(JOBS_DIR / "gpu_rembg.py", str(video))))
     # Same rule as behind_events in jobs/gpu_matte.py (not imported: it loads torch).
+    theme = read_json(theme_file(video)) or {}
+    own = ((plan.get("themeOverrides") or {}).get("concepts") or {}).get("behindHead")
+    default = bool(own if own is not None else (theme.get("concepts") or {}).get("behindHead"))
     behind = (any(c.get("mode") == "bg" for c in plan.get("cutIns", []))
-              or any(e.get("behind") for kind in ("concepts", "logos") for e in plan.get(kind, [])))
+              or any(l.get("behind") for l in plan.get("logos", []))
+              or any((c.get("behind") if c.get("behind") is not None else default) for c in plan.get("concepts", [])))
     background = background_active(plan, theme_file(video))
     if clean_active(plan, theme_file(video)):
         steps.append(Step("Cleaned video: noise reduction, sharpness, LUT (ffmpeg, NVENC)",

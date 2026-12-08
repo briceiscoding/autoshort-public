@@ -8,6 +8,7 @@ import {basename, join, resolve} from 'node:path';
 import {bundle} from '@remotion/bundler';
 import {renderMedia, renderStill, selectComposition} from '@remotion/renderer';
 import type {Edl} from '../src/edl/types';
+import {networkOf, parsePlan} from '../src/model/plan';
 import {ThemeSchema, cleanKey, resolveTheme} from '../src/model/theme';
 
 const args = new Map<string, string>();
@@ -108,7 +109,14 @@ const renderAll = async () => {
 		return found && existsSync(join(videoDir, found.file)) ? found.file : null;
 	})();
 	const audio = JSON.parse(readFileSync(join(videoDir, 'data/render/audio.json'), 'utf-8'));
-	const subscribe = existsSync(join(videoDir, 'data/cache/subscribe.webm')) ? 'data/cache/subscribe.webm' : null;
+	// The keyed reminder, when it was made for the video's network (server/jobs/preview_prep.py).
+	const subscribe = ((): string | null => {
+		const index = join(videoDir, 'data/cache/subscribe.json');
+		if (!existsSync(index) || !existsSync(planFile)) return null;
+		const entry = JSON.parse(readFileSync(index, 'utf-8')) as {file?: string; network?: string};
+		const network = networkOf(parsePlan(JSON.parse(readFileSync(planFile, 'utf-8'))));
+		return entry.file && entry.network === network && existsSync(join(videoDir, entry.file)) ? entry.file : null;
+	})();
 	const inputProps = {
 		edl,
 		theme,

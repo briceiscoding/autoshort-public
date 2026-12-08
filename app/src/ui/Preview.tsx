@@ -3,6 +3,8 @@ import {gradeActive} from '../composition/grade';
 import {Player, type PlayerRef} from '@remotion/player';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {activeBlock, layoutBlock} from '../composition/Captions';
+import {conceptSize, overHeadPlacement} from '../composition/ConceptText';
+import {headOver} from '../composition/headAnchor';
 import {bgRect, subscribeRect, captionRect, conceptRect, fullRect, logoRect, screenRect, snapToCenter, type Rect} from '../composition/geometry';
 import {Main, peakAudioTags, type MainProps} from '../composition/Main';
 import {round3} from '../edl/time';
@@ -162,7 +164,7 @@ const snapAngle = (deg: number, fine: boolean): number => {
 };
 
 const useDraggable = (): Draggable | null => {
-	const {edl, theme} = useDerived();
+	const {edl, theme, analysis} = useDerived();
 	const selection = useEditor((s) => s.selection);
 	const time = useEditor((s) => s.time);
 	const plan = useEditor((s) => s.plan)!;
@@ -236,8 +238,17 @@ const useDraggable = (): Draggable | null => {
 	if (selection?.kind === 'concept') {
 		const concept = edl.concepts.find((c) => c.id === selection.id);
 		if (!concept || !visible(concept)) return null;
-		const rect = conceptRect(concept.text, concept.style, theme);
 		const {style} = concept;
+		let rect = conceptRect(concept.text, style, theme);
+		// Over the head: where it is drawn (its first move or resize places it by hand, it then stays there).
+		const head = concept.overHead ? headOver(edl, analysis?.face, concept, {width: edl.width, height: edl.height}, theme.zoom) : null;
+		if (head) {
+			const size = conceptSize(concept.text, style, theme.concepts.longAfterChars, theme.concepts.longScale);
+			const {fontSize, bottom} = overHeadPlacement(concept.text, style, size, head, edl.width);
+			rect = conceptRect(concept.text, {...style, size: (style.size * fontSize) / size}, theme);
+			rect = {...rect, y: bottom - rect.h};
+		}
+		const y = rect.y + rect.h / 2;
 		return {
 			rect,
 			text: true,
@@ -245,7 +256,7 @@ const useDraggable = (): Draggable | null => {
 				setConceptStyle(
 					p,
 					concept.id,
-					mode === 'move' ? {x: Math.round(style.x + dx), y: Math.round(style.y + dy)} : {size: Math.max(20, Math.round((style.size * (rect.h + dy * 2)) / rect.h))},
+					mode === 'move' ? {x: Math.round(style.x + dx), y: Math.round(y + dy)} : {size: Math.max(20, Math.round((style.size * (rect.h + dy * 2)) / rect.h))},
 				),
 		};
 	}

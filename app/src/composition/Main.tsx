@@ -5,6 +5,7 @@ import {AbsoluteFill, Audio, OffthreadVideo, Sequence, continueRender, delayRend
 import type {Edl, EdlSegment, EdlSfx} from '../edl/types';
 import type {Analysis} from '../model/analysis';
 import {faceAt, smoothFaceAt} from '../model/analysis';
+import {headOver} from './headAnchor';
 import {fontFamilyOf, themeFontFiles, type Theme} from '../model/theme';
 import {BackgroundDefs, GradeDefs, Vignette, backgroundActive, faceLightOf, gradeActive, gradeFilter} from './grade';
 import {CompositionProvider, mediaUrl, useLibraryUrl, useTheme, useVideoUrl, type MediaConfig} from './context';
@@ -358,7 +359,12 @@ const Layers: React.FC<MainProps> = ({edl, audio, subscribeFile, mattes, rushFil
 				.filter((concept) => concept.behind)
 				.map((concept) => (
 					<Sequence key={concept.id} {...span(concept.start, concept.end)}>
-						<Concept text={concept.text} duration={concept.end - concept.start} style={concept.style} />
+						<Concept
+							text={concept.text}
+							duration={concept.end - concept.start}
+							style={concept.style}
+							head={concept.overHead ? headOver(edl, face, concept, {width, height}, theme.zoom) : null}
+						/>
 					</Sequence>
 				))}
 

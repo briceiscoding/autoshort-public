@@ -1166,6 +1166,13 @@
         },
         "maxS": {
           "type": "number"
+        },
+        "behindHead": {
+          "type": "boolean"
+        },
+        "behindScale": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [
@@ -1459,6 +1466,44 @@
         },
         "keyColor": {
           "type": "string"
+        },
+        "networks": {
+          "type": "object",
+          "properties": {
+            "instagram": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "keyColor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "keyColor"
+              ],
+              "additionalProperties": false
+            },
+            "tiktok": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "keyColor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "keyColor"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [

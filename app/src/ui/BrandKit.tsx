@@ -19,6 +19,8 @@ const MOMENTS: Record<string, {label: string; hint: string}> = {
 	gaugeLanding: {label: 'Gauge lands', hint: ''},
 };
 
+const NETWORK_LABELS = {youtube: 'YouTube (subscribe)', instagram: 'Instagram (follow)', tiktok: 'TikTok (follow)'};
+
 // A hidden file input opened by a button.
 const PickFile: React.FC<{accept: string; label: string; busy: boolean; onPick: (file: File) => void; primary?: boolean}> = ({accept, label, busy, onPick, primary}) => {
 	const input = useRef<HTMLInputElement>(null);
@@ -124,22 +126,34 @@ export const BrandKitPage: React.FC = () => {
 					<section className="card kit-section">
 						<div className="kit-head">
 							<span className="kit-icon"><Icon name="bell" size={18} /></span>
-							<h3 className="grow">Subscribe reminder</h3>
+							<h3 className="grow">Subscribe / follow reminder</h3>
 							<Status ok={kit.subscribe.exists} missingText="Not set: no reminder shown" />
 						</div>
 						<p className="muted small">
-							A short animation on a green background (the green is removed at export). It appears when you say a call to action such as
+							A short animation on a green background (the green is removed at export), one per network: the short uses the one of its
+							network (Inspector, nothing selected), a 16:9 video always YouTube. It appears when you say a call to action such as
 							“abonne-toi” or “suis-moi”. Use your own, or one you have the right to use.
 						</p>
-						{kit.subscribe.exists ? <video className="kit-preview" src={`/library/${kit.subscribe.file}`} muted loop autoPlay playsInline /> : null}
+						<div className="reminders">
+							{(kit.reminders ?? [{network: 'youtube' as const, ...kit.subscribe}]).map((r) => (
+								<div key={r.network} className="reminder">
+									<strong>{NETWORK_LABELS[r.network]}</strong>
+									{r.exists && r.file ? (
+										<video className="kit-preview" src={`/library/${r.file}`} muted loop autoPlay playsInline />
+									) : (
+										<span className="muted small">{r.file ? `missing: ${r.file}` : 'none: no reminder on this network'}</span>
+									)}
+									<PickFile
+										accept=".mp4,.mov,.webm,.mkv,video/*"
+										label={r.exists ? 'Replace' : 'Import'}
+										primary={!r.exists && r.network === 'youtube'}
+										busy={busy === `subscribe-${r.network}`}
+										onPick={(f) => run(`subscribe-${r.network}`, () => api.uploadSubscribe(f, r.network), `${NETWORK_LABELS[r.network]} animation imported`)}
+									/>
+								</div>
+							))}
+						</div>
 						<div className="row">
-							<PickFile
-								accept=".mp4,.mov,.webm,.mkv,video/*"
-								label={kit.subscribe.exists ? 'Replace the animation' : 'Import an animation'}
-								primary={!kit.subscribe.exists}
-								busy={busy === 'subscribe'}
-								onPick={(f) => run('subscribe', () => api.uploadSubscribe(f), 'Subscribe animation imported')}
-							/>
 							<span className="grow" />
 							<FreeLinks kind="subscribe" label="Find one" />
 						</div>

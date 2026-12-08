@@ -231,6 +231,9 @@ export const SubscribeSchema = z
 	})
 	.strict();
 
+export const Network = z.enum(['youtube', 'instagram', 'tiktok']);
+export type Network = z.infer<typeof Network>;
+
 export const SfxRulesSchema = z
 	.object({
 		cutIn: z.string().nullable(),
@@ -272,7 +275,15 @@ export const PlanSchema = z
 		source: SourceSchema,
 		// fps: forced output rate. format: "short" (9:16, 1080x1920, the default when absent) or "landscape" (YouTube
 		// 16:9, 1920x1080), chosen when the project is created: each has its own theme and composition layers.
-		output: z.object({fps: z.number().positive().optional(), format: VideoFormat.optional()}).strict().optional(),
+		output: z
+			.object({
+				fps: z.number().positive().optional(),
+				format: VideoFormat.optional(),
+				// Network of a short (its follow / subscribe reminder). A 16:9 video is always YouTube.
+				network: Network.optional(),
+			})
+			.strict()
+			.optional(),
 		assets: z.array(AssetSchema),
 		words: z.array(WordSchema),
 		spans: z.array(SpanSchema).min(1),
@@ -307,3 +318,7 @@ export type Plan = z.infer<typeof PlanSchema>;
 export type PlanInput = z.input<typeof PlanSchema>;
 
 export const parsePlan = (data: unknown): Plan => PlanSchema.parse(data);
+
+// Network of a video: the short's choice (YouTube when absent), always YouTube for a 16:9 video.
+export const networkOf = (plan: Pick<Plan, 'output'>): Network =>
+	plan.output?.format === 'landscape' ? 'youtube' : (plan.output?.network ?? 'youtube');

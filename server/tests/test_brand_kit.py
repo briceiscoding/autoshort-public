@@ -38,13 +38,29 @@ def test_sfx_for_a_moment_and_never_overwritten(kit):
         library.save_sfx("x.wav", b"RIFF", "unknown-moment")
 
 
-def test_subscribe_overlay_replaces_keyed_copies(kit):
-    cached = kit / "projects" / "a-short" / "data" / "cache" / "subscribe.webm"
-    cached.parent.mkdir(parents=True)
-    cached.write_bytes(b"old")
+def test_reminder_per_network(kit, monkeypatch):
+    monkeypatch.setattr(library, "key_color_of", lambda path: "0x01B140")
     assert library.save_subscribe_overlay("abonne.mp4", b"\x00\x00\x00\x18ftyp") == "brand/abonne.mp4"
-    assert not cached.exists()
-    assert library.brand_kit()["subscribe"] == {"file": "brand/abonne.mp4", "exists": True}
+    assert library.save_subscribe_overlay("follow.mp4", b"\x00\x00\x00\x18ftyp", "tiktok") == "brand/follow.mp4"
+    theme = json.loads((kit / "theme.json").read_text(encoding="utf-8"))
+    assert theme["subscribe"]["file"] == "brand/abonne.mp4" and theme["subscribe"]["keyColor"] == "0x01B140"
+    assert theme["subscribe"]["networks"]["tiktok"] == {"file": "brand/follow.mp4", "keyColor": "0x01B140"}
+    status = library.brand_kit()
+    assert status["subscribe"] == {"file": "brand/abonne.mp4", "exists": True}
+    assert {r["network"]: r["exists"] for r in status["reminders"]} == {"youtube": True, "instagram": False, "tiktok": True}
+    with pytest.raises(library.LibraryError):
+        library.save_subscribe_overlay("x.mp4", b"\x00", "myspace")
+
+
+def test_prepared_reminder_only_for_its_network(tmp_path):
+    from autoshort_server.store import prepared_reminder
+    cache = tmp_path / "data" / "cache"
+    cache.mkdir(parents=True)
+    (cache / "subscribe_abc.webm").write_bytes(b"webm")
+    (cache / "subscribe.json").write_text(json.dumps({"file": "data/cache/subscribe_abc.webm", "network": "tiktok"}))
+    assert prepared_reminder(tmp_path, {"output": {"network": "tiktok"}}) == "data/cache/subscribe_abc.webm"
+    assert prepared_reminder(tmp_path, {"output": {}}) is None
+    assert prepared_reminder(tmp_path, {"output": {"format": "landscape", "network": "tiktok"}}) is None
 
 
 def test_delete_sfx_refused_while_used(kit, monkeypatch):

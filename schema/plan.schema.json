@@ -89,6 +89,14 @@
             "landscape",
             "rough"
           ]
+        },
+        "network": {
+          "type": "string",
+          "enum": [
+            "youtube",
+            "instagram",
+            "tiktok"
+          ]
         }
       },
       "additionalProperties": false

@@ -29,8 +29,9 @@ export type EdlCaptionBlock = {
 	words: EdlCaptionWord[];
 };
 
-// behind: drawn under the speaker cutout (the speaker passes in front).
-export type EdlConcept = {id: string; text: string; start: number; end: number; typing: number; style: TextStyle; behind?: boolean};
+// behind: drawn under the speaker cutout (the speaker passes in front). overHead: placed so the bottom of its last line
+// passes behind the top of the head (face track), instead of style.x / style.y.
+export type EdlConcept = {id: string; text: string; start: number; end: number; typing: number; style: TextStyle; behind?: boolean; overHead?: boolean};
 
 export type EdlLogo = {
 	id: string;

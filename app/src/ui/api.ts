@@ -89,6 +89,7 @@ export type AddedFile = {file: string; size: number; asset: Asset | null};
 
 export type BrandKit = {
 	subscribe: {file: string; exists: boolean};
+	reminders?: {network: 'youtube' | 'instagram' | 'tiktok'; file: string | null; exists: boolean}[];
 	sfx: {rule: string; file: string | null; exists: boolean}[];
 	sfxFiles: string[];
 	// Where each sound is used (moments, videos): it cannot be deleted then.
@@ -167,7 +168,7 @@ export const api = {
 	// To the recycle bin; refused while a moment or a video uses it (the message says where).
 	deleteSfx: (file: string) => request<{deleted: string}>(`/api/library/sfx/${encodeURIComponent(file)}`, {method: 'DELETE'}),
 	uploadSfx: (file: File, rule?: string) => uploadRaw(`/api/library/sfx/${encodeURIComponent(file.name)}${rule ? `?rule=${rule}` : ''}`, file),
-	uploadSubscribe: (file: File) => uploadRaw(`/api/library/brand/subscribe/${encodeURIComponent(file.name)}`, file),
+	uploadSubscribe: (file: File, network = 'youtube') => uploadRaw(`/api/library/brand/subscribe/${encodeURIComponent(file.name)}?network=${network}`, file),
 	// Change the default theme of every video of a format (theme/theme.json, or theme/theme.landscape.json for 16:9).
 	patchTheme: (patch: Record<string, unknown>, format: VideoFormat = 'short') =>
 		request<unknown>(`/api/theme?format=${format}`, {method: 'PATCH', body: JSON.stringify(patch)}),

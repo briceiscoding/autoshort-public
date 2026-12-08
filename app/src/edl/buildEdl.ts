@@ -70,6 +70,10 @@ const buildCaptions = (plan: Plan, segments: ReturnType<typeof keptSegments>, mi
 	return blocks;
 };
 
+// A concept is behind the head when marked so, or, unmarked, when the theme puts concepts there (concepts.behindHead).
+// Same rule as behind_events in server/jobs/gpu_matte.py, which computes the cutouts.
+export const effectiveBehind = (concept: {behind?: boolean}, theme: Theme): boolean => concept.behind ?? theme.concepts.behindHead ?? false;
+
 export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 	const segments = keptSegments(plan);
 	const at = (t: number) => rushToOutput(segments, t);
@@ -93,15 +97,21 @@ export const buildEdl = (plan: Plan, theme: Theme): Edl => {
 			.join(' '),
 	}));
 
-	const concepts = plan.concepts.map((c) => ({
-		id: c.id,
-		text: c.text,
-		start: at(c.start),
-		end: round3(at(c.end) + theme.concepts.fadeS),
-		typing: round3(c.text.length * theme.concepts.letterS),
-		style: c.style ? {...theme.textStyles.concept, ...c.style} : theme.textStyles.concept,
-		...(c.behind ? {behind: true} : {}),
-	}));
+	const concepts = plan.concepts.map((c) => {
+		const behind = effectiveBehind(c, theme);
+		const style = c.style ? {...theme.textStyles.concept, ...c.style} : theme.textStyles.concept;
+		const scale = behind && c.style?.size === undefined ? (theme.concepts.behindScale ?? 1) : 1;
+		return {
+			id: c.id,
+			text: c.text,
+			start: at(c.start),
+			end: round3(at(c.end) + theme.concepts.fadeS),
+			typing: round3(c.text.length * theme.concepts.letterS),
+			style: scale !== 1 ? {...style, size: Math.round(style.size * scale)} : style,
+			...(behind ? {behind: true} : {}),
+			...(behind && c.style?.y === undefined ? {overHead: true} : {}),
+		};
+	});
 
 	const logos = plan.logos.map((l) => {
 		const asset = assets.get(l.asset);

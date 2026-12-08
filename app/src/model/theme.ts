@@ -201,6 +201,10 @@ export const ThemeSchema = z
 				fadeS: z.number(),
 				minSpacingS: z.number(),
 				maxS: z.number(),
+				// Concepts not marked otherwise go behind the head: drawn a bit larger (behindScale) with the bottom of
+				// their last line under the top of the head, when the face is tracked (a concept placed by hand keeps its y).
+				behindHead: z.boolean().optional(),
+				behindScale: z.number().positive().optional(),
 			})
 			.strict(),
 		// Import: false = the rush is already edited, nothing is cut (no silence, hesitation or repetition cuts).
@@ -259,7 +263,22 @@ export const ThemeSchema = z
 			})
 			.strict(),
 		subscribe: z
-			.object({file: z.string(), scale: z.number(), x: z.number(), y: z.number(), keyColor: z.string()})
+			.object({
+				// The YouTube "subscribe" animation, on a green background keyed out (keyColor, 0xRRGGBB).
+				file: z.string(),
+				scale: z.number(),
+				x: z.number(),
+				y: z.number(),
+				keyColor: z.string(),
+				// "Follow" animations of the other networks of a short, same frame and placement. Absent: no reminder.
+				networks: z
+					.object({
+						instagram: z.object({file: z.string(), keyColor: z.string()}).strict().optional(),
+						tiktok: z.object({file: z.string(), keyColor: z.string()}).strict().optional(),
+					})
+					.strict()
+					.optional(),
+			})
 			.strict(),
 		calm: z.object({enabled: z.boolean()}).strict(),
 		// Colour grade of the filmed video (composition/grade.tsx). Absent: the video as filmed.

@@ -172,6 +172,7 @@ class Source(Strict):
 class Output(Strict):
     fps: Optional[float] = None
     format: Optional[Literal["short", "landscape", "rough"]] = None  # absent = short (9:16)
+    network: Optional[Literal["youtube", "instagram", "tiktok"]] = None  # a short's network; absent = youtube
 
 
 class SfxRules(Strict):

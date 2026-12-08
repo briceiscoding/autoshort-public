@@ -157,6 +157,15 @@ def load_theme(value: str = formats.SHORT) -> dict:
     return formats.load_theme(value)
 
 
+def prepared_reminder(video: Path, plan: dict) -> str | None:
+    """The keyed subscribe / follow animation of data/cache/subscribe.json, if it is for the plan's network."""
+    entry = read_json(video / APP_DIR_NAME / "cache" / "subscribe.json") or {}
+    output = plan.get("output") or {}
+    network = "youtube" if output.get("format") == "landscape" else output.get("network") or "youtube"
+    file = entry.get("file")
+    return file if file and entry.get("network") == network and (video / file).exists() else None
+
+
 def video_state(slug: str) -> dict:
     video = video_dir(slug)
     app = video / APP_DIR_NAME
@@ -174,7 +183,8 @@ def video_state(slug: str) -> dict:
                   "diagrams": [f for f in list_files(video / DIAGRAMS_DIR_NAME) if f.endswith(".tsx")]},
         "folder": str(video),
         "prepared": {
-            "subscribe": f"{APP_DIR_NAME}/cache/subscribe.webm" if (cache / "subscribe.webm").exists() else None,
+            # The keyed reminder, only when it was made for the video's current network (preview_prep.py).
+            "subscribe": prepared_reminder(video, read_json(app / "plan.json") or {}),
             # Speaker cutouts (rush time ranges) for bg pictures.
             "mattes": [m for m in (read_json(cache / "matte" / "index.json") or []) if (video / m["file"]).exists()],
             "clean": [c for c in (read_json(cache / "clean" / "index.json") or []) if (video / c["file"]).exists()],

@@ -6,6 +6,7 @@ deep-merged into theme/theme.json (shorts) or theme/theme.landscape.json (YouTub
 import json
 import os
 import re
+import subprocess
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -193,6 +194,10 @@ def brand_kit() -> dict:
     files = sorted(f.name for f in _library_dir("sfx").iterdir() if f.suffix.lower() in SFX_EXTENSIONS)
     return {
         "subscribe": {"file": theme["subscribe"]["file"], "exists": (root / theme["subscribe"]["file"]).is_file()},
+        # The reminder of each network of a short (YouTube is the one above).
+        "reminders": [{"network": n, "file": f, "exists": bool(f) and (root / f).is_file()}
+                      for n in NETWORKS for f in [theme["subscribe"]["file"] if n == "youtube"
+                                                  else ((theme["subscribe"].get("networks") or {}).get(n) or {}).get("file")]],
         "sfx": [{"rule": r, "file": sfx.get(r), "exists": bool(sfx.get(r)) and (root / "sfx" / sfx[r]).is_file()}
                 for r in SFX_RULES if r in sfx],
         "sfxFiles": files,
@@ -246,12 +251,30 @@ def delete_sfx(name: str) -> None:
         raise LibraryError(str(err)) from err
 
 
-def save_subscribe_overlay(name: str, data: bytes) -> str:
-    """The subscribe reminder animation (green background, keyed at export) for every video."""
+NETWORKS = ("youtube", "instagram", "tiktok")
+
+
+def key_color_of(path: Path) -> str | None:
+    """Colour of the animation's top-left corner (its green background), as ffmpeg's 0xRRGGBB."""
+    try:
+        done = subprocess.run(["ffmpeg", "-v", "error", "-ss", "0.2", "-i", str(path), "-vf", "crop=8:8:4:4,scale=1:1",
+                               "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return "0x" + done.stdout[:3].hex().upper() if done.returncode == 0 and len(done.stdout) >= 3 else None
+
+
+def save_subscribe_overlay(name: str, data: bytes, network: str = "youtube") -> str:
+    """The reminder animation of a network (YouTube subscribe, Instagram or TikTok follow), on a green background
+    keyed out, for every video of that network. Its key colour is read from the animation itself."""
+    if network not in NETWORKS:
+        raise LibraryError(f"unknown network: {network}")
     path = _save_media("brand", name, data, OVERLAY_EXTENSIONS)
     file = f"brand/{path.name}"
-    patch_theme({"subscribe": {"file": file}})
-    # Keyed copies of the previous overlay are stale: each short keys the new one again when needed.
-    for cached in load_config().projects_root.glob("*/data/cache/subscribe.webm"):
-        cached.unlink(missing_ok=True)
+    entry = {"file": file, **({"keyColor": color} if (color := key_color_of(path)) else {})}
+    if network == "youtube":
+        patch_theme({"subscribe": entry})
+    else:
+        patch_theme({"subscribe": {"networks": {network: {"keyColor": "0x00AF3F", **entry}}}})
+    # Keyed copies are named after their source (preview_prep.py): the new animation is keyed again when needed.
     return file

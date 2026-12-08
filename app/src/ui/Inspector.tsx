@@ -3,12 +3,13 @@ import React from 'react';
 import {TEMPLATE_INFO} from '../composition/diagrams/templates';
 import {iconNames} from '../composition/diagrams/icons';
 import {keptSegments, outputToRush, round3, rushToOutput, segmentOfWord} from '../edl/time';
-import type {CutIn, Diagram, DiagramElement, Gauge, Logo, Plan} from '../model/plan';
+import {networkOf, type CutIn, type Diagram, type DiagramElement, type Gauge, type Logo, type Network, type Plan} from '../model/plan';
 import {fmtTime, player, useDerived} from './context';
 import {editor, useEditor} from './editorStore';
 import * as ops from './ops';
 import {JobsPanel} from './Panels';
 import {activeMattes} from './prepared';
+import {effectiveBehind} from '../edl/buildEdl';
 import {HelpLink} from './Help';
 import {ConceptStyleSection, CutInFrameSection, StylesPanel} from './Styles';
 
@@ -126,7 +127,7 @@ export const Inspector: React.FC = () => {
 						<input value={c.text} onChange={(e) => apply((p) => ops.updateEvent(p, 'concept', c.id, {text: e.target.value}))} />
 					</label>
 					<TimeFields kind="concept" id={c.id} start={c.start} end={c.end} />
-					<BehindField value={Boolean(c.behind)} start={c.start} end={c.end} what="text" onChange={(behind) => apply((p) => ops.updateEvent(p, 'concept', c.id, {behind: behind || undefined}))} />
+					<ConceptBehindField concept={c} />
 					<ConceptStyleSection concept={c} />
 					<Delete kind="concept" id={c.id} />
 				</div>
@@ -188,7 +189,7 @@ const RoughOverview: React.FC = () => {
 };
 
 const Overview: React.FC = () => {
-	const {edl} = useDerived();
+	const {edl, theme} = useDerived();
 	const plan = useEditor((s) => s.plan)!;
 	const cuts = plan.spans.filter((s) => !s.keep);
 	if (edl.format === 'rough') return <RoughOverview />;
@@ -215,6 +216,29 @@ const Overview: React.FC = () => {
 				</div>
 			) : null}
 			<h4>Rules (theme overrides for this video)</h4>
+			{(edl.format ?? 'short') === 'short' ? (
+				<label className="field">
+					<span>Network (subscribe / follow reminder)</span>
+					<select
+						value={networkOf(plan)}
+						onChange={(e) => apply((p) => ({...p, output: {...p.output, network: e.target.value === 'youtube' ? undefined : (e.target.value as Network)}}))}
+					>
+						<option value="youtube">YouTube Shorts: subscribe</option>
+						<option value="instagram">Instagram Reels: follow</option>
+						<option value="tiktok">TikTok: follow</option>
+					</select>
+				</label>
+			) : null}
+			<Check
+				label={`Concepts behind my head, larger (x${theme.concepts.behindScale ?? 1})`}
+				value={theme.concepts.behindHead ?? false}
+				onChange={(v) =>
+					apply((p) => {
+						const own = (p.themeOverrides ?? {}) as Record<string, any>;
+						return {...p, themeOverrides: {...own, concepts: {...(own.concepts ?? {}), behindHead: v}}};
+					})
+				}
+			/>
 			<Check label="Hide captions during concepts" value={plan.hideCaptionsDuringConcepts} onChange={(v) => apply((p) => ({...p, hideCaptionsDuringConcepts: v}))} />
 			{!plan.subscribe ? (
 				<button onClick={() => apply((p) => ({...p, subscribe: {start: outputToRush(keptSegments(p), editor.get().time), scale: 0.33, x: 332, y: -72, keyColor: '0x00983B'}}))}>
@@ -462,6 +486,27 @@ const BehindField: React.FC<{value: boolean; start: number; end: number; what: s
 		{value ? <BgCutoutStatus start={start} end={end} what={what} /> : null}
 	</>
 );
+
+// A concept follows the theme (concepts.behindHead) until set here: the box shows what applies, and a choice equal to the
+// theme's is stored as no choice, so a later theme change still reaches it.
+const ConceptBehindField: React.FC<{concept: Plan['concepts'][number]}> = ({concept}) => {
+	const {theme} = useDerived();
+	const byDefault = theme.concepts.behindHead ?? false;
+	return (
+		<>
+			<BehindField
+				value={effectiveBehind(concept, theme)}
+				start={concept.start}
+				end={concept.end}
+				what="text"
+				onChange={(behind) => apply((p) => ops.updateEvent(p, 'concept', concept.id, {behind: behind === byDefault ? undefined : behind}))}
+			/>
+			{concept.behind === undefined && byDefault ? (
+				<p className="muted small">Behind the head by default (theme), larger, the last line partly under the top of your head. A y set in the style below keeps it where you put it.</p>
+			) : null}
+		</>
+	);
+};
 
 // start / end in rush time (the plan's), like the matte index.
 const BgCutoutStatus: React.FC<{start: number; end: number; what: string}> = ({start, end, what}) => {

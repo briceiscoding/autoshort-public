@@ -11,7 +11,12 @@ import {Arrow, Float, Icon, Label, Line, PathSketch, SchemaCanvas, SchemaImage, 
 
 export type TemplateProps = {elements: EdlDiagramElement[]; id: string};
 
-const iconOf = (e: EdlDiagramElement, fallback: string): IconNode[] => findIcon(e.icon) ?? findIcon(fallback) ?? [];
+// Nodes of the element's icon (or the fallback) and its name: a name the theme maps to a picture (diagrams.icons) is drawn
+// as that picture.
+const iconOf = (e: EdlDiagramElement, fallback: string): {nodes: IconNode[]; name: string} => {
+	const own = e.icon ? findIcon(e.icon) : undefined;
+	return own ? {nodes: own, name: e.icon!} : {nodes: findIcon(fallback) ?? [], name: fallback};
+};
 
 // Vertical rows from `top`, spread so that n rows never pass `bottom` (safe zone and caption room).
 const rows = (n: number, top: number, idealStep: number, bottom: number): number[] => {
@@ -40,7 +45,7 @@ const TreeChild: React.FC<{element: EdlDiagramElement; y: number; top: number; s
 					<SchemaImage src={element.image} x={TREE.branchEnd - 5} y={y - (small ? 65 : 80)} size={small ? 130 : 160} start={iconAt} tint />
 				) : (
 					<Icon
-						nodes={iconOf(element, 'file')}
+						{...iconOf(element, 'file')}
 						x={TREE.branchEnd + 15}
 						y={y - iconSize / 2}
 						size={iconSize}
@@ -62,7 +67,7 @@ const TreeChild: React.FC<{element: EdlDiagramElement; y: number; top: number; s
 					/>
 				) : null}
 				{element.check ? (
-					<Icon nodes={iconOf({...element, icon: 'check'}, 'check')} x={830} y={y - 50} size={100} color={theme.colors.success} start={labelAt + 0.1} draw={0.2} seed={seed + 4} />
+					<Icon {...iconOf({...element, icon: 'check'}, 'check')} x={830} y={y - 50} size={100} color={theme.colors.success} start={labelAt + 0.1} draw={0.2} seed={seed + 4} />
 				) : null}
 			</Float>
 		</>
@@ -107,7 +112,7 @@ const HubRow: React.FC<{element: EdlDiagramElement; y: number; top: number; seed
 			<Arrow from={[HUB.trunkX, y]} to={[HUB.arrowTo, y]} headSize={26} start={element.start + 0.12} draw={HUB_ARROW_S} seed={seed + 1} />
 			<Float phase={seed} cx={HUB.labelX} cy={y}>
 				<Icon
-					nodes={iconOf(element, 'circle')}
+					{...iconOf(element, 'circle')}
 					x={HUB.iconX}
 					y={y - HUB.iconSize / 2}
 					size={HUB.iconSize}
@@ -222,11 +227,11 @@ export const ForbiddenTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 	return (
 		<SchemaCanvas id={id}>
 			<Float phase={0.7} cx={540} cy={480}>
-				<Icon nodes={iconOf(subject, 'stick-figure')} {...FIGURE} start={subject.start} draw={subject.draw} seed={611} />
+				<Icon {...iconOf(subject, 'stick-figure')} {...FIGURE} start={subject.start} draw={subject.draw} seed={611} />
 			</Float>
 			{alert ? (
 				<Float phase={2.1} cx={ALERT.x + ALERT.size / 2} cy={ALERT.y + ALERT.size / 2}>
-					<Icon nodes={iconOf(alert, 'triangle-alert')} {...ALERT} color={theme.colors.accent} start={alert.start} draw={alert.draw} seed={621} />
+					<Icon {...iconOf(alert, 'triangle-alert')} {...ALERT} color={theme.colors.accent} start={alert.start} draw={alert.draw} seed={621} />
 				</Float>
 			) : null}
 			{verdict ? (
@@ -288,6 +293,7 @@ export const FlowTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 							{icon ? (
 								<Icon
 									nodes={icon}
+									name={e.icon}
 									x={stickerFit({x, y: ys[i], w, h}, e.label, n > 3 ? 56 : 66, diagramFamily(theme), {iconSpace: FLOW_ICON_SPACE}).x + 36}
 									y={ys[i] + (h - 90) / 2}
 									size={90}
@@ -328,7 +334,7 @@ export const ComparisonTemplate: React.FC<TemplateProps> = ({elements, id}) => {
 				const color = e.check ? theme.colors.success : e.strike || e.accent ? theme.colors.accent : undefined;
 				return (
 					<Float key={e.id} phase={i + 0.5} cx={col} cy={y}>
-						{icon ? <Icon nodes={icon} x={col - 200} y={y - 45} size={90} color={color} start={e.start} draw={0.25} seed={941 + i * 10} /> : null}
+						{icon ? <Icon nodes={icon} name={e.check ? 'check' : e.strike ? 'x' : e.icon} x={col - 200} y={y - 45} size={90} color={color} start={e.start} draw={0.25} seed={941 + i * 10} /> : null}
 						<Label x={col - 90} y={y} text={e.label} size={56} anchor="start" start={e.start + 0.2} />
 					</Float>
 				);

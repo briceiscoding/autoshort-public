@@ -1305,6 +1305,15 @@
         "strokeWidth": {
           "type": "number"
         },
+        "icons": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "roughness": {
           "type": "number"
         },

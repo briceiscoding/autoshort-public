@@ -183,7 +183,7 @@
     "minS": 3,
     "maxS": 8,
     "grid": 192,
-    "strokeWidth": 7,
+    "strokeWidth": 10,
     "roughness": 1.4,
     "maxBottomY": 1150,
     "maxElements": 6

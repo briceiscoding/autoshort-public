@@ -230,6 +230,8 @@ export const ThemeSchema = z
 				maxS: z.number(),
 				grid: z.number(),
 				strokeWidth: z.number(),
+				// Icons drawn as a picture of the library instead of a sketch: icon name -> file (e.g. "folder": "diagrams/folder.png").
+				icons: z.record(z.string(), z.string()).optional(),
 				roughness: z.number(),
 				// marker (default): steady rounded strokes, thick cream line, stacked boxes, slowly waving grid.
 				// sketch: the former rough.js look, redrawn a few times a second ("boil").

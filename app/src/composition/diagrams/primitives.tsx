@@ -5,7 +5,7 @@ import {AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig} from 'remoti
 import type {Options} from 'roughjs/bin/core';
 import type {RoughGenerator} from 'roughjs/bin/generator';
 import {measureText} from '../Captions';
-import {useTheme, useVideoUrl} from '../context';
+import {useLibraryUrl, useTheme, useVideoUrl} from '../context';
 import type {IconNode} from './icons';
 import {diagramFamily} from '../../model/theme';
 import {isMarker, MARKER_ROUGHNESS, Sketch} from './Sketch';
@@ -180,8 +180,10 @@ export const Float: React.FC<{phase: number; cx: number; cy: number; children: R
 };
 
 // Raster picture that pops in: scale 0 > 115 % > 100 %. `src` is relative to the video folder.
-export const SchemaImage: React.FC<{src: string; x: number; y: number; size: number; start: number; tint?: boolean}> = ({
+// library: src is a file of the library (theme icon pictures), else of the video folder.
+export const SchemaImage: React.FC<{src: string; x: number; y: number; size: number; start: number; tint?: boolean; library?: boolean}> = ({
 	src,
+	library = false,
 	x,
 	y,
 	size,
@@ -190,7 +192,9 @@ export const SchemaImage: React.FC<{src: string; x: number; y: number; size: num
 }) => {
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
-	const url = useVideoUrl();
+	const videoUrl = useVideoUrl();
+	const libraryUrl = useLibraryUrl();
+	const url = library ? libraryUrl : videoUrl;
 	const tintId = React.useContext(TintContext);
 	const t = frame / fps - start;
 	if (t < 0) return null;
@@ -422,18 +426,29 @@ export const nodeToPath = (node: IconNode, x: number, y: number, unit: number): 
 	}
 };
 
-export const Icon: React.FC<Common & {nodes: IconNode[]; x: number; y: number; size: number; color?: string; strokeWidth?: number}> = ({
+// name: an icon the theme maps to a picture of the library (diagrams.icons, e.g. folder -> a folder picture) is drawn as
+// that picture, popping in at its start, a bit larger (pictures have no stroke around them).
+export const Icon: React.FC<Common & {nodes: IconNode[]; name?: string; x: number; y: number; size: number; color?: string; strokeWidth?: number}> = ({
 	nodes,
+	name,
 	x,
 	y,
 	size,
 	color,
 	...common
 }) => {
+	const theme = useTheme();
+	const picture = name ? theme.diagrams.icons?.[name] : undefined;
 	const shape = useMemo(() => {
 		const unit = size / 24;
 		const d = nodes.map((node) => nodeToPath(node, x, y, unit)).join(' ');
 		return (g: RoughGenerator, o: Options) => g.path(d, {...o, roughness: Math.min(0.9, (o.roughness ?? MARKER_ROUGHNESS) * 0.65)});
 	}, [nodes, x, y, size]);
+	if (picture) {
+		const grown = size * PICTURE_ICON_SCALE;
+		// Grows to the left: the label after the icon stays clear.
+		return <SchemaImage src={picture} library x={x + size - grown} y={y - (grown - size) / 2} size={grown} start={common.start} />;
+	}
 	return <Sketch shape={shape} stroke={color} {...common} />;
 };
+const PICTURE_ICON_SCALE = 1.2;

@@ -301,6 +301,50 @@ export const setVideoGrade = (plan: Plan, grade: NonNullable<Theme['grade']> | u
 	return {...plan, themeOverrides: Object.keys(themeOverrides).length ? themeOverrides : undefined};
 };
 
+/* ---------------- diagrams (look, font, sounds) ---------------- */
+
+// What the Diagrams tab of Styles changes for one video, as theme overrides: theme.diagrams, theme.fonts.diagram and
+// the two diagram sounds of theme.sfx (null = no sound).
+export type DiagramPatch = {
+	diagrams?: Partial<Pick<Theme['diagrams'], 'style' | 'grid' | 'strokeWidth'>>;
+	font?: {family: string; file: string};
+	sfx?: Partial<Record<'diagramOpen' | 'diagramElement', string | null>>;
+};
+
+type Json = Record<string, unknown>;
+const objectOf = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const withOverrides = (plan: Plan, overrides: Json): Plan => {
+	const kept = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined && !(typeof v === 'object' && v !== null && !Object.keys(v).length)));
+	return {...plan, themeOverrides: Object.keys(kept).length ? kept : undefined};
+};
+
+export const setVideoDiagram = (plan: Plan, patch: DiagramPatch): Plan => {
+	const o = plan.themeOverrides ?? {};
+	// The older per-video rules (plan.sfxRules) win over the theme: a sound chosen here replaces them.
+	if (patch.sfx && plan.sfxRules) {
+		const rules = Object.fromEntries(Object.entries(plan.sfxRules).filter(([k]) => !(k in patch.sfx!)));
+		plan = {...plan, sfxRules: Object.keys(rules).length ? rules : undefined};
+	}
+	return withOverrides(plan, {
+		...o,
+		...(patch.diagrams ? {diagrams: {...objectOf(o.diagrams), ...patch.diagrams}} : {}),
+		...(patch.font ? {fonts: {...objectOf(o.fonts), diagram: patch.font}} : {}),
+		...(patch.sfx ? {sfx: {...objectOf(o.sfx), ...patch.sfx}} : {}),
+	});
+};
+
+export const hasVideoDiagram = (plan: Plan): boolean => {
+	const o = plan.themeOverrides ?? {};
+	return Boolean(o.diagrams) || 'diagram' in objectOf(o.fonts) || 'diagramOpen' in objectOf(o.sfx) || 'diagramElement' in objectOf(o.sfx);
+};
+
+export const clearVideoDiagram = (plan: Plan): Plan => {
+	const {diagrams: _d, ...o} = plan.themeOverrides ?? {};
+	const {diagram: _f, ...fonts} = objectOf(o.fonts);
+	const {diagramOpen: _a, diagramElement: _b, ...sfx} = objectOf(o.sfx);
+	return withOverrides(plan, {...o, fonts: Object.keys(fonts).length ? fonts : undefined, sfx: Object.keys(sfx).length ? sfx : undefined});
+};
+
 /* ---------------- text styles ---------------- */
 
 type StylesOverride = Partial<Record<TextStyleKind, TextStylePatch>>;

@@ -305,14 +305,17 @@ export const HELP_SECTIONS: Section[] = [
 				</p>
 				<p>
 					Style « marqueur » : trait crème épais et stable, coins arrondis, cadres empilés, flèches courbes, sur une grille dont les lignes ondulent
-					lentement. L'ancien style crayonné qui tremble reste disponible : <code>"style": "sketch"</code> dans <code>diagrams</code> de{' '}
-					<code>theme/theme.json</code>.
+					lentement. L'ancien style crayonné qui tremble reste disponible dans <B>Styles → Diagrams</B>.
 				</p>
 				<ul>
 					<li>Sélectionne-le : chaque <B>élément</B> a un texte, une icône (nom Lucide, ex. <code>database</code>), une image, et les options accent / barré / coché.</li>
 					<li><B>Entrée</B> dans le texte d'un élément crée une nouvelle ligne. Un texte trop long rétrécit tout seul pour rester dans l'écran.</li>
 					<li><B>+ Element at playhead</B> ajoute un élément qui apparaît à cet instant ; les flèches ↑ ↓ changent l'ordre.</li>
 					<li>Un son à l'ouverture et un par élément, si tu les as choisis dans le Brand kit : décoche <B>Sounds</B> pour les retirer de ce schéma.</li>
+					<li>
+						<B>Styles → Diagrams</B> : style (marqueur ou crayonné), taille des carreaux, épaisseur du trait, police des textes et sons (ouverture,
+						chaque élément, ou aucun son), pour cette vidéo ou par défaut pour tous les shorts.
+					</li>
 				</ul>
 			</>
 		),

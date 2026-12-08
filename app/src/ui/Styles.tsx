@@ -29,11 +29,13 @@ import {useDerived} from './context';
 import {editor, useEditor} from './editorStore';
 import * as ops from './ops';
 import {HelpLink} from './Help';
+import {Icon} from './icons';
+import {listenSfx} from './listen';
 
 const apply = editor.apply.bind(editor);
 
-type Target = TextStyleKind | FrameStyleKind | 'grade';
-const isFrame = (t: Exclude<Target, 'grade'>): t is FrameStyleKind => t === 'screen' || t === 'bg';
+type Target = TextStyleKind | FrameStyleKind | 'grade' | 'diagram';
+const isFrame = (t: Exclude<Target, 'grade' | 'diagram'>): t is FrameStyleKind => t === 'screen' || t === 'bg';
 
 const LABELS: Record<Target, {title: string; hint: string}> = {
 	caption: {title: 'Captions', hint: 'Every caption block. Drag the block on the preview to move all captions.'},
@@ -42,6 +44,7 @@ const LABELS: Record<Target, {title: string; hint: string}> = {
 	keyword: {title: 'CTA word', hint: 'The word viewers must comment (e.g. MONTAGE): its own look inside the captions, quotes included (Transcript tab: select the word, CTA word).'},
 	screen: {title: 'Screen pictures', hint: 'Pictures and videos in "screen" mode (card over the blurred video): corners, border, shadow.'},
 	bg: {title: 'Behind-head pictures', hint: 'Pictures in "bg" mode (behind your head): corners, border, shadow.'},
+	diagram: {title: 'Diagrams', hint: 'Animated diagrams: drawing style, grid, line, font of the labels and their sounds.'},
 	grade: {title: 'Colour', hint: 'Colour grade of the filmed video (you, not the pictures or texts): pick a look, then its intensity and the brightness. Preview and export look the same.'},
 };
 
@@ -774,6 +777,66 @@ const GradeEditor: React.FC<{grade: Grade; onChange: (grade: Grade) => void}> = 
 /* ---------------- caption blocks ---------------- */
 
 // Re-splits every caption block with the limits of the current caption size (captionLimits).
+/* ---------------- diagrams ---------------- */
+
+// A sound of library/sfx, or none.
+const SfxSelect: React.FC<{label: string; value: string | null; files: string[]; onChange: (file: string | null) => void}> = ({label, value, files, onChange}) => (
+	<label className="field">
+		<span>{label}</span>
+		<span className="row">
+			<select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+				<option value="">No sound</option>
+				{value && !files.includes(value) ? <option value={value}>{value} (missing)</option> : null}
+				{files.map((f) => (
+					<option key={f} value={f}>
+						{f}
+					</option>
+				))}
+			</select>
+			{value ? (
+				<button className="icon-btn" title="Listen" aria-label="Listen" onClick={() => listenSfx(value)}>
+					<Icon name="play" />
+				</button>
+			) : null}
+		</span>
+	</label>
+);
+
+const DiagramEditor: React.FC<{theme: Theme; onChange: (patch: ops.DiagramPatch) => void}> = ({theme, onChange}) => {
+	const [files, setFiles] = useState<string[]>([]);
+	useEffect(() => {
+		api.sfx().then(setFiles).catch(() => setFiles([]));
+	}, []);
+	const d = theme.diagrams;
+	const font = theme.fonts.diagram ?? theme.fonts.display;
+	return (
+		<div className="style-editor">
+			<fieldset>
+				<legend>Drawing</legend>
+				<label className="field">
+					<span>Style</span>
+					<select value={d.style ?? 'marker'} onChange={(e) => onChange({diagrams: {style: e.target.value as 'marker' | 'sketch'}})}>
+						<option value="marker">Marker: steady line, rounded, waving grid</option>
+						<option value="sketch">Sketch: pencil line that trembles</option>
+					</select>
+				</label>
+				<Slider label="Grid squares" value={d.grid} min={48} max={384} step={8} unit="px" onChange={(grid) => onChange({diagrams: {grid}})} />
+				<Slider label="Line thickness" value={d.strokeWidth} min={3} max={16} step={0.5} unit="px" onChange={(strokeWidth) => onChange({diagrams: {strokeWidth}})} />
+			</fieldset>
+			<fieldset>
+				<legend>Font of the labels</legend>
+				<FontPicker value={font.file} onChange={(file) => onChange({font: {family: fontFamilyOf(file), file}})} />
+			</fieldset>
+			<fieldset>
+				<legend>Sounds</legend>
+				<SfxSelect label="When a diagram opens" value={theme.sfx.diagramOpen} files={files} onChange={(diagramOpen) => onChange({sfx: {diagramOpen}})} />
+				<SfxSelect label="Each element drawn" value={theme.sfx.diagramElement} files={files} onChange={(diagramElement) => onChange({sfx: {diagramElement}})} />
+				<p className="muted small">To silence one diagram only: select it, then untick its sounds in the Inspector.</p>
+			</fieldset>
+		</div>
+	);
+};
+
 export const ResplitButton: React.FC<{theme: Theme}> = ({theme}) => {
 	const {maxWords, maxChars} = captionLimits(theme);
 	return (
@@ -821,23 +884,31 @@ export const StylesPanel: React.FC = () => {
 	const overridden =
 		target === 'grade'
 			? Boolean(plan.themeOverrides?.grade)
-			: Boolean((plan.themeOverrides?.[isFrame(target) ? 'frameStyles' : 'textStyles'] as Record<string, unknown> | undefined)?.[target]);
+			: target === 'diagram'
+				? ops.hasVideoDiagram(plan)
+				: Boolean((plan.themeOverrides?.[isFrame(target) ? 'frameStyles' : 'textStyles'] as Record<string, unknown> | undefined)?.[target]);
 	const ownLooks =
-		target === 'grade'
+		target === 'grade' || target === 'diagram'
 			? 0
 			: isFrame(target)
 				? plan.cutIns.filter((c) => c.frame && ops.frameKindOf(c.mode) === target).length
 				: plan.concepts.filter((c) => c.style).length;
 	const clear = (p: Plan) =>
-		target === 'grade' ? ops.setVideoGrade(p, undefined) : isFrame(target) ? ops.clearVideoFrame(p, target) : ops.clearVideoStyle(p, target);
+		target === 'grade' ? ops.setVideoGrade(p, undefined) : target === 'diagram' ? ops.clearVideoDiagram(p) : isFrame(target) ? ops.clearVideoFrame(p, target) : ops.clearVideoStyle(p, target);
 	const dropOwn = (p: Plan): Plan =>
-		target !== 'grade' && isFrame(target)
+		target !== 'grade' && target !== 'diagram' && isFrame(target)
 			? {...p, cutIns: p.cutIns.map(({frame, ...c}) => (ops.frameKindOf(c.mode) === target ? c : {...c, ...(frame ? {frame} : {})}))}
 			: {...p, concepts: p.concepts.map(({style: _s, ...c}) => c)};
 	const defaultPatch = (): Record<string, unknown> =>
 		target === 'grade'
 			? {grade: theme.grade ?? DEFAULT_GRADE}
-			: isFrame(target)
+			: target === 'diagram'
+				? {
+						diagrams: {style: theme.diagrams.style ?? 'marker', grid: theme.diagrams.grid, strokeWidth: theme.diagrams.strokeWidth},
+						fonts: {diagram: theme.fonts.diagram ?? theme.fonts.display},
+						sfx: {diagramOpen: theme.sfx.diagramOpen, diagramElement: theme.sfx.diagramElement},
+					}
+				: isFrame(target)
 				? {frameStyles: {[target]: theme.frameStyles[target]}}
 				: {textStyles: {[target]: theme.textStyles[target]}};
 
@@ -879,7 +950,7 @@ export const StylesPanel: React.FC = () => {
 				</button>
 			</div>
 			{message ? <p className="small muted">{message}</p> : null}
-			{target !== 'grade' && ownLooks ? (
+			{target !== 'grade' && target !== 'diagram' && ownLooks ? (
 				<div className="row note warn">
 					<span className="small">
 						{ownLooks} {target !== 'concept' ? 'picture(s) have their own frame' : 'concept(s) have their own look'} and ignore part of this style.
@@ -891,6 +962,8 @@ export const StylesPanel: React.FC = () => {
 			) : null}
 			{target === 'grade' ? (
 				<GradeEditor grade={theme.grade ?? DEFAULT_GRADE} onChange={(grade) => apply((p) => ops.setVideoGrade(p, grade))} />
+			) : target === 'diagram' ? (
+				<DiagramEditor theme={theme} onChange={(patch) => apply((p) => ops.setVideoDiagram(p, patch))} />
 			) : isFrame(target) ? (
 				<FrameEditor frame={theme.frameStyles[target]} onChange={(patch) => apply((p) => ops.setVideoFrame(p, target, patch))} />
 			) : (

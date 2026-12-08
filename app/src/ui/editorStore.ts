@@ -12,7 +12,7 @@ export type Selection =
 	| {kind: 'music'}
 	| {kind: 'subscribe'}
 	// A type of text in the Styles tab: its look, and its position dragged on the preview.
-	| {kind: 'textStyle'; target: TextStyleKind | FrameStyleKind | 'grade'}
+	| {kind: 'textStyle'; target: TextStyleKind | FrameStyleKind | 'grade' | 'diagram'}
 	| null;
 
 export type EditorState = {

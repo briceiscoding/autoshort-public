@@ -2,13 +2,13 @@ import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {TEMPLATE_INFO} from '../composition/diagrams/templates';
 import {outputToRush, rushToOutput, segmentOfWord} from '../edl/time';
 import type {LintWarning} from '../lint/lint';
-import {parsePlan, type Diagram} from '../model/plan';
+import {networkOf, parsePlan, type Diagram, type Network} from '../model/plan';
 import {api, type HistoryItem, type JobInfo} from './api';
 import {DerivedContext, fmtTime, player, useDerived} from './context';
 import {editor, useEditor, type Selection} from './editorStore';
 import * as ops from './ops';
 import {FileDrop} from './FileDrop';
-import {Icon, type IconName} from './icons';
+import {BrandIcon, Icon, type IconName} from './icons';
 import {FreeLinks} from './links';
 import {DeleteSound} from './DeleteSound';
 import {listenSfx} from './listen';
@@ -395,6 +395,7 @@ const ExportTarget: React.FC<{slug: string; value: ExportParams; onChange: (v: E
 	};
 	return (
 		<div className="export-target card">
+			{rough ? null : <ExportNetwork />}
 			<div className="row">
 				<span className="small">Export to</span>
 				<input className="grow mono small" value={value.dest} placeholder={`projects/${slug}/exports only`} onChange={(e) => set({dest: e.target.value})} />
@@ -420,6 +421,47 @@ const ExportTarget: React.FC<{slug: string; value: ExportParams; onChange: (v: E
 };
 
 type ExportParams = {dest: string; name: string; srt: boolean};
+
+const NETWORK_CHOICES: {id: Network; label: string; hint: string}[] = [
+	{id: 'youtube', label: 'YouTube', hint: 'Shorts: subscribe'},
+	{id: 'instagram', label: 'Instagram', hint: 'Reels: follow'},
+	{id: 'tiktok', label: 'TikTok', hint: 'follow'},
+];
+
+// Network of the short being exported: its subscribe / follow reminder and the file name (<name>_<network>_vN.mp4).
+// Same setting as Inspector → Network; the export saves it with the plan.
+const ExportNetwork: React.FC = () => {
+	const plan = useEditor((s) => s.plan);
+	const derived = useContext(DerivedContext);
+	if (!plan || plan.output?.format === 'landscape') return null;
+	const current = networkOf(plan);
+	const sub = derived?.theme.subscribe;
+	const hasAnimation = (n: Network) => (n === 'youtube' ? Boolean(sub?.file) : Boolean(sub?.networks?.[n]?.file));
+	return (
+		<div className="export-network">
+			<span className="small">Export for</span>
+			<div className="segmented">
+				{NETWORK_CHOICES.map((n) => (
+					<button
+						key={n.id}
+						className={`small ${current === n.id ? 'primary' : ''}`}
+						title={n.hint}
+						onClick={() => editor.apply((p) => ({...p, output: {...p.output, network: n.id === 'youtube' ? undefined : n.id}}))}
+					>
+						<BrandIcon brand={n.id} size={14} /> {n.label}
+					</button>
+				))}
+			</div>
+			<span className="muted small">
+				{!plan.subscribe
+					? 'no subscribe / follow reminder in this video'
+					: hasAnimation(current)
+						? `${NETWORK_CHOICES.find((n) => n.id === current)!.hint} reminder · file …_${current}_vN.mp4`
+						: 'no animation for this network in the Brand kit: no reminder'}
+			</span>
+		</div>
+	);
+};
 
 // Jobs that build the plan ask first whether the rush is already edited or raw (to cut).
 const ASKS_CUTS = new Set(['import', 'reset']);

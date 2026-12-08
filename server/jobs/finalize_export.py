@@ -11,9 +11,17 @@ from pathlib import Path
 from common import app_dir, guard_write, progress, read_json, result, run_ffmpeg, write_json
 
 
-def next_version(out: Path, slug: str) -> int:
-    versions = [int(m.group(1)) for p in out.glob(f"{slug}_v*.mp4") if (m := re.search(r"_v(\d+)$", p.stem))]
+def next_version(out: Path, stem: str) -> int:
+    versions = [int(m.group(1)) for p in out.glob(f"{stem}_v*.mp4") if (m := re.fullmatch(rf"{re.escape(stem)}_v(\d+)", p.stem))]
     return max(versions, default=0) + 1
+
+
+def export_stem(video: Path, plan: dict) -> str:
+    """<slug>_<network> for a short (one series of versions per network: the reminder differs), <slug> for 16:9."""
+    output = plan.get("output") or {}
+    if output.get("format") == "landscape":
+        return video.name
+    return f"{video.name}_{output.get('network') or 'youtube'}"
 
 
 def loudness(path: Path) -> tuple[float, float]:
@@ -51,12 +59,12 @@ def main() -> None:
     edl = json.loads(edl_file.read_text(encoding="utf-8"))
     theme = json.loads(theme_file.read_text(encoding="utf-8"))
     app = app_dir(video)
-    slug = video.name
+    stem = export_stem(video, read_json(app / "plan.json") or {})
     out = video / "exports"
     out.mkdir(exist_ok=True)
-    version = next_version(out, slug)
-    final = out / f"{slug}_v{version}.mp4"
-    srt = out / f"{slug}_v{version}.srt"
+    version = next_version(out, stem)
+    final = out / f"{stem}_v{version}.mp4"
+    srt = out / f"{stem}_v{version}.srt"
     guard_write(video, final)
     guard_write(video, srt)
 
@@ -76,7 +84,7 @@ def main() -> None:
     write_srt(edl, srt)
 
     progress(0.7, "control frames")
-    control = app / "control" / f"v{version}"
+    control = app / "control" / final.stem
     control.mkdir(parents=True, exist_ok=True)
     z = theme["safeZone"]
     box = f"drawbox=x={z['x0']}:y={z['y0']}:w={z['x1'] - z['x0']}:h={z['y1'] - z['y0']}:color=yellow@0.9:t=6"

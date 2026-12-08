@@ -2,7 +2,8 @@
 import pytest
 
 from autoshort_server import pipelines
-from copy_export import clean_name, free_stem
+from copy_export import clean_name, free_stem, latest_export, network_suffix
+from finalize_export import export_stem, next_version
 
 
 def test_clean_name():
@@ -40,3 +41,23 @@ def test_reset_needs_an_import(tmp_path, monkeypatch):
     (video / "data" / "cache").mkdir(parents=True)
     (video / "data" / "cache" / "transcript_raw.json").write_text("{}")
     assert [s.name for s in pipelines.reset_steps("my-short", {})][1] == "Build the default plan (replaces the current one)"
+
+
+def test_export_named_per_network(tmp_path):
+    video = tmp_path / "short-x"
+    out = video / "exports"
+    out.mkdir(parents=True)
+    assert export_stem(video, {}) == "short-x_youtube"
+    assert export_stem(video, {"output": {"network": "tiktok"}}) == "short-x_tiktok"
+    assert export_stem(video, {"output": {"format": "landscape", "network": "tiktok"}}) == "short-x"
+    for name in ("short-x_v1", "short-x_v2", "short-x_tiktok_v1"):
+        (out / f"{name}.mp4").write_bytes(b"x")
+    assert next_version(out, "short-x_tiktok") == 2
+    assert next_version(out, "short-x_instagram") == 1
+    assert next_version(out, "short-x") == 3
+    import os, time
+    os.utime(out / "short-x_tiktok_v1.mp4", (time.time() + 5, time.time() + 5))
+    newest = latest_export(video)
+    assert newest.name == "short-x_tiktok_v1.mp4"
+    assert network_suffix(video, newest) == "_tiktok"
+    assert network_suffix(video, out / "short-x_v2.mp4") == ""

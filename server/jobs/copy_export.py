@@ -1,4 +1,4 @@
-"""Copy the export just made (latest exports/<slug>_vN.mp4 and its .srt) to the folder chosen at export time.
+"""Copy the export just made (the newest exports/<slug>[_<network>]_vN.mp4 and its .srt) to the folder chosen at export time.
 The copy in the project stays; nothing is ever overwritten: <name>.mp4, then <name>_v2.mp4, <name>_v3.mp4...
 
 Usage: python copy_export.py <video_dir> <dest_dir> <name> <srt: 0|1>
@@ -14,11 +14,17 @@ INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def latest_export(video: Path) -> Path:
-    found = [(int(m.group(1)), p) for p in (video / "exports").glob(f"{video.name}_v*.mp4")
-             if (m := re.search(r"_v(\d+)$", p.stem))]
+    pattern = re.compile(rf"{re.escape(video.name)}(_[a-z]+)?_v\d+")
+    found = [p for p in (video / "exports").glob(f"{video.name}_*.mp4") if pattern.fullmatch(p.stem)]
     if not found:
         raise SystemExit("no export to copy")
-    return max(found)[1]
+    return max(found, key=lambda p: p.stat().st_mtime)
+
+
+def network_suffix(video: Path, source: Path) -> str:
+    """_<network> when the export is for a network (a name chosen in the app gets it too: one copy per network)."""
+    m = re.fullmatch(rf"{re.escape(video.name)}(_[a-z]+)_v\d+", source.stem)
+    return m.group(1) if m else ""
 
 
 def clean_name(name: str, fallback: str) -> str:
@@ -43,7 +49,8 @@ def main() -> None:
     if not dest.is_dir():
         raise SystemExit(f"export folder not found: {dest}")
     source = latest_export(video)
-    stem = free_stem(dest, clean_name(sys.argv[3], source.stem))
+    name = clean_name(sys.argv[3], "")
+    stem = free_stem(dest, f"{name}{network_suffix(video, source)}" if name else source.stem)
     target = dest / f"{stem}.mp4"
     progress(0.1, f"copy to {target}")
     shutil.copyfile(source, target)

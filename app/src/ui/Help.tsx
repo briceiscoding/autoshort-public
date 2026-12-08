@@ -462,6 +462,11 @@ export const HELP_SECTIONS: Section[] = [
 					Bouton <B>Export</B> en haut (ou onglet Jobs) puis <B>Export the video</B>. Tu obtiens un MP4 et ses sous-titres <code>.srt</code> dans le dossier{' '}
 					<code>exports</code> du short ; choisis aussi un dossier et un nom pour une copie. Un export n'écrase jamais le précédent (v1, v2…).
 				</p>
+				<p>
+					<B>Export for</B> (en haut du panneau d'export, pour un short) : YouTube, Instagram ou TikTok. Ça change le rappel d'abonnement
+					(subscribe / follow, animations de la Brand kit) et le nom du fichier : <code>&lt;nom&gt;_tiktok_v1.mp4</code>,{' '}
+					<code>&lt;nom&gt;_instagram_v1.mp4</code>… Pour publier partout, exporte une fois par réseau.
+				</p>
 				<p className="muted">Le premier export prend plus de temps : il prépare aussi les médias (détourages, animation d'abonnement).</p>
 			</>
 		),
